@@ -1,0 +1,144 @@
+var Modules=Function.extend(Object, function () {
+	var _=this(Modules);
+	Modules=_[Modules];
+
+	function Modules(removeScript) {
+		_['base'].apply(this, arguments);
+		let $this=_(this);
+		$this.m_services=new Map();
+		$this.m_versions=[];
+		$this.m_startup=null;
+		$this.m_removeScript=removeScript;
+		$this.m_services.set('Modules', this);
+		$this.m_services.set('Resource', Resource.Module.Default);
+	}
+
+	_['public'].Register=function (name, value) {
+		_(this).m_services.set(name, value);
+	};
+
+	_['public'].GetStartup=function () {
+		return _(this).m_startup;
+	};
+
+	_['public'].Initialize=function () {
+		let $this=_(this);
+		if (null==$this.m_startup) {
+			$this.m_startup=(async () => {
+				await $this.Load('DrawRectangle', Bundle.SourceUrl('extensions/DrawRectangle.js'));
+				await $this.Load('Upscale', Bundle.SourceUrl('extensions/Upscale.js'));
+			})().catch((error) => {
+				$this.m_startup=null;
+				throw error;
+			});
+		}
+		return $this.m_startup;
+	};
+
+	_['protected'].Unload=function (name) {
+		let value=_(this).m_services.get(name);
+		let resource=Resource.Module.Default.GetInstance(name);
+		if (undefined!==value?.Dispose) {
+			value.Dispose();
+		}
+		_(this).m_services.delete(name);
+		if (undefined!==resource) {
+			Resource.Module.Default.Remove(resource);
+		}
+		_(this).m_removeScript(name);
+		globalThis[name]=undefined;
+	};
+
+	_['protected'].Load=async function (name, url, readyMember) {
+		let value=await new Resource.Module(name, url, readyMember);
+		_(this).m_services.set(name, value);
+		return value;
+	};
+
+	_['protected'].LoadSource=async function (name, source, readyMember) {
+		let url=URL.createObjectURL(source);
+		try {
+			return await _(this).Load(name, url, readyMember);
+		}
+		finally {
+			URL.revokeObjectURL(url);
+		}
+	};
+
+	_['public'].Install=async function (args) {
+		let name=args.name;
+		if (name==='Resource') {
+			return 'Resource is loaded by the application and cannot be replaced at runtime.';
+		}
+		let existing=Resource.Module.Default.GetInstance(name);
+		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
+			return `Type was not loaded by Resource: ${name}`;
+		}
+		if (undefined===existing) {
+			if (undefined!==globalThis[name]) {
+				return `Type was not loaded by Resource: ${name}`;
+			}
+		}
+		let previous=undefined===existing?null:existing.GetSource();
+		let previousReadyMember=undefined===existing?undefined:existing.GetReadyMember();
+		let previousValue=globalThis[name];
+		let previousService=_(this).m_services.get(name);
+		let source=args.source;
+		if ((args.sourceType==='javascript')||(args.sourceType==='js')||(args.sourceType==='text')) {
+			source=new Blob([source], {type:'text/javascript'});
+		}
+		try {
+			if (source instanceof Blob) {
+				await _(this).LoadSource(name, source, args.readyMember);
+			}
+			else {
+				await _(this).Load(name, source, args.readyMember);
+			}
+			if (undefined!==existing) {
+				if (undefined!==previousService?.Dispose) {
+					previousService.Dispose();
+				}
+				_(this).m_removeScript(name);
+			}
+			_(this).m_versions.push([name, previous, previousReadyMember]);
+			return `${name} loaded. Reversible installations: ${_(this).m_versions.length}.`;
+		}
+		catch (error) {
+			if (previousValue!==globalThis[name]) {
+				if (null!=previous) {
+					await _(this).LoadSource(name, previous, previousReadyMember);
+				}
+				else {
+					_(this).Unload(name);
+				}
+			}
+			throw error;
+		}
+	};
+
+	_['public'].Rollback=async function () {
+		let version=_(this).m_versions.at(-1);
+		if (undefined===version) {
+			return 'No module installation to restore.';
+		}
+		let [name, previous, previousReadyMember]=version;
+		_(this).Unload(name);
+		if (null!=previous) {
+			await _(this).LoadSource(name, previous, previousReadyMember);
+		}
+		_(this).m_versions.pop();
+		return `Restored ${name}. Reversible installations: ${_(this).m_versions.length}.`;
+	};
+
+	_['public'].Invoke=async function (methodName, args, input) {
+		let parts=String(methodName).split('.');
+		await this.GetStartup();
+		let target=_(this).m_services.get(parts[0]);
+		return await target[parts[1]].call(target, args, input);
+	};
+
+	_['protected'].m_services=null;
+	_['protected'].m_versions=null;
+	_['protected'].m_startup=null;
+	_['protected'].m_removeScript=null;
+});
