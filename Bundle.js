@@ -54,6 +54,7 @@ var Bundle=Function.extend(Function, function () {
 		, ['Assistant', Bundle.SourceUrl('Assistant.js')]
 		, ['Participant', Bundle.SourceUrl('Participant.js')]
 		, ['Dimensions', Bundle.SourceUrl('models/Dimensions.js')]
+		, ['cv', 'https://esm.sh/gh/TechStark/opencv-js/dist/opencv.js?raw', 'Mat']
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
