@@ -55,10 +55,20 @@ var ViewBase=Function.extend(React.Component, function () {
 		let $this=_(this);
 		if (null!=$this.m_root) {
 			$this.m_root.onclick=(event) => {
-				Promise.resolve(this.HandleClick(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				try {
+					Promise.resolve(this.HandleClick(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				}
+				catch (error) {
+					ThrowHelper.Report(error, 'UI event failed:');
+				}
 			};
 			$this.m_root.onkeydown=(event) => {
-				Promise.resolve(this.HandleKeyDown(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				try {
+					Promise.resolve(this.HandleKeyDown(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				}
+				catch (error) {
+					ThrowHelper.Report(error, 'UI event failed:');
+				}
 			};
 		}
 		if (undefined!==this.props.Workspace) {

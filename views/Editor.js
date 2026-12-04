@@ -147,7 +147,14 @@ var Editor=Function.extend(ViewBase, function () {
 				let button=document.createElement('button');
 				button.dataset.version=media.Id;
 				button.title=media.Title??'Media';
-				button.onclick=() => workspace.MediaWorkspace.SelectVersion(media.Id);
+				button.onclick=() => {
+					try {
+						workspace.MediaWorkspace.SelectVersion(media.Id);
+					}
+					catch (error) {
+						ThrowHelper.Report(error, 'Media selection failed:');
+					}
+				};
 				let source=((media instanceof Media.Image)||(media instanceof Media.Video))?workspace.GetUrl(media):null;
 				let thumbnail=source===null?null:document.createElement(media instanceof Media.Video?'video':'img');
 				if (media instanceof Media.Video) {

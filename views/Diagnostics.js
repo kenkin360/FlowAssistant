@@ -126,14 +126,14 @@ var Diagnostics=Function.extend(React.Component, function () {
 		};
 
 		_['public'].Format=function (value) {
-			if (value?.stack!==undefined) {
-				return value.stack;
-			}
 			try {
+				if (undefined!==value?.stack) {
+					return value.stack;
+				}
 				return JSON.stringify(value)??String(value);
 			}
 			catch (error) {
-				return String(value);
+				return '[Unable to format debug value]';
 			}
 		};
 
