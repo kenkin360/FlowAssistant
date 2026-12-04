@@ -9,43 +9,33 @@ var Upscale=Function.extend(Object, function () {
 		$this.m_weights=null;
 	}
 
-	_['protected'].GetWebSR=async function () {
+	_['private'].GetWebSR=async function () {
 		let $this=_(this);
 		if (!$this.m_websr) {
 			$this.m_websr=new Resource.Module('WebSR', 'https://esm.sh/gh/sb2702/websr/dist/websr.js?raw');
 		}
 		try { return await $this.m_websr; }
-		catch (error) {
-			$this.m_websr=null;
-			ThrowHelper.Throw(error);
-		}
+		catch (error) { $this.m_websr=null; throw error; }
 	};
 
-	_['protected'].GetWeights=async function () {
+	_['private'].GetWeights=async function () {
 		let $this=_(this);
 		if (!$this.m_weights) {
-			$this.m_weights=fetch('https://esm.sh/gh/sb2702/websr/weights/realesrgan/x4v3.bin?raw').then(async function(response) {
-				if (false===response.ok) {
-					ThrowHelper.Throw('Failed to load weights: '+response.status);
-				}
+			$this.m_weights=fetch('https://esm.sh/gh/sb2702/websr@v0.1.0/weights/realesrgan/x4v3.bin?raw').then(async function(response) {
+				if (!response.ok) throw new Error('Failed to load weights: '+response.status);
 				return response.arrayBuffer();
 			});
 		}
 		try { return await $this.m_weights; }
-		catch (error) {
-			$this.m_weights=null;
-			ThrowHelper.Throw(error);
-		}
+		catch (error) { $this.m_weights=null; throw error; }
 	};
 
 	_['public'].Run=async function (args={}, {image}) {
-		if (null==image) {
-			ThrowHelper.Throw('Load an image first.');
-		}
+		if (!image) throw new Error('Load an image first.');
 		let width=args.width;
 		let height=args.height;
 		if ((width!==undefined||height!==undefined)&&(!Number.isSafeInteger(width)||width<1||!Number.isSafeInteger(height)||height<1)) {
-			ThrowHelper.Throw('Provide positive integer width and height in pixels.');
+			throw new Error('Provide positive integer width and height in pixels.');
 		}
 		let WebSR=await _(this).GetWebSR();
 		let source=new Image();
@@ -67,10 +57,10 @@ var Upscale=Function.extend(Object, function () {
 			});
 		}
 		else {
-			let {default: WebSRWebGL}=await import('https://esm.sh/@websr/webgl?standalone');
+			let {default: WebSRWebGL}=await import('https://esm.sh/@websr/webgl@0.1.0?standalone');
 			let gl=WebSRWebGL.initWebGL(canvas);
 			if (!gl||!WebSRWebGL.supportsNetwork('realesrgan/x4v3', gl)) {
-				ThrowHelper.Throw('Real-ESRGAN requires WebGPU or a capable WebGL2 device.');
+				throw new Error('Real-ESRGAN requires WebGPU or a capable WebGL2 device.');
 			}
 			webgl=true;
 			upscaler=new WebSRWebGL({
@@ -86,9 +76,7 @@ var Upscale=Function.extend(Object, function () {
 			output.width=canvas.width;
 			output.height=canvas.height;
 			let context=output.getContext('2d');
-				if (null==context) {
-				ThrowHelper.Throw('Output canvas is unavailable.');
-			}
+			if (!context) throw new Error('Output canvas is unavailable.');
 			if (webgl) {
 				let pixels=upscaler.readPixels();
 				let result=context.createImageData(output.width, output.height);
@@ -104,9 +92,7 @@ var Upscale=Function.extend(Object, function () {
 				fitted.width=width;
 				fitted.height=height;
 				let surface=fitted.getContext('2d');
-				if (null==surface) {
-					ThrowHelper.Throw('Target canvas is unavailable.');
-				}
+				if (!surface) throw new Error('Target canvas is unavailable.');
 				let scale=Math.min(width/output.width, height/output.height);
 				let drawWidth=output.width*scale;
 				let drawHeight=output.height*scale;
@@ -126,8 +112,8 @@ var Upscale=Function.extend(Object, function () {
 		finally { upscaler.destroy(); }
 	};
 
-	_['protected'].m_websr=null;
-	_['protected'].m_weights=null;
+	_['private'].m_websr=null;
+	_['private'].m_weights=null;
 	Upscale.Default=new Upscale();
 	Upscale.Run=Upscale.Default.Run.bind(Upscale.Default);
 	Upscale.Run.Description='Upscale the current image with Real-ESRGAN. Optional integer pixel arguments: width and height together for exact output dimensions. The full image is fitted without distortion; a differing aspect ratio leaves transparent margins.';

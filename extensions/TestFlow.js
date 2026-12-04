@@ -5,9 +5,9 @@
 	let Port=null;
 	let PortPromise=null;
 	let NextId=Math.floor(Math.random()*1000000000)+1000000000;
-	let Pending=new Map();
-	let DropListeners=new Set();
-	let DropTargets=new Set();
+	const Pending=new Map();
+	const DropListeners=new Set();
+	const DropTargets=new Set();
 
 	function IsRecord(Value) {
 		return ((Value!==null)?(typeof Value==='object'):false);
@@ -15,30 +15,30 @@
 
 	function RequireRecord(Value, Name) {
 		if (IsRecord(Value)===false) {
-			ThrowHelper.Throw(new TypeError(Name+' must be an object'));
+			throw new TypeError(Name+' must be an object');
 		}
 		return Value;
 	}
 
 	function RequireString(Value, Name) {
 		if (typeof Value!=='string') {
-			ThrowHelper.Throw(new TypeError(Name+' must be a string'));
+			throw new TypeError(Name+' must be a string');
 		}
 		return Value;
 	}
 
 	function RequireNumber(Value, Name) {
 		if (typeof Value!=='number') {
-			ThrowHelper.Throw(new TypeError(Name+' must be a number'));
+			throw new TypeError(Name+' must be a number');
 		}
 		return Value;
 	}
 
 	function Media(Value) {
-		let Item=RequireRecord(Array.isArray(Value)?Value[0]:Value, 'media');
-		let MimeType=Item.mimeType??Item.type??'';
-		let RawType=Item.mediaType??Item.type??'image';
-		let Type=typeof RawType==='string'?RawType.toLowerCase():'image';
+		const Item=RequireRecord(Array.isArray(Value)?Value[0]:Value, 'media');
+		const MimeType=Item.mimeType??Item.type??'';
+		const RawType=Item.mediaType??Item.type??'image';
+		const Type=typeof RawType==='string'?RawType.toLowerCase():'image';
 		return {
 			mediaId: RequireString(Item.mediaId??Item.id, 'mediaId'),
 			base64: RequireString(Item.base64??Item.data??'', 'base64'),
@@ -50,12 +50,12 @@
 
 	function FindTarget(Element) {
 		for (let Current=Element; Current!==null; Current=Current.parentElement) {
-			for (let Target of DropTargets) {
+			for (const Target of DropTargets) {
 				if (Target.element===Current) {
 					return Target;
 				}
 			}
-			let Id=Current.getAttribute('data-flow-drop-target')??Current.getAttribute('data-flow-drop-zone');
+			const Id=Current.getAttribute('data-flow-drop-target')??Current.getAttribute('data-flow-drop-zone');
 			if (Id!==null) {
 				return {element: Current, id: Id, onDrop: null, onHoverChange: null};
 			}
@@ -82,12 +82,12 @@
 	}
 
 	function OnPortMessage(Event) {
-		let Data=Event.data;
+		const Data=Event.data;
 		if (IsRecord(Data)===false) {
 			return;
 		}
 		if (Data.type==='FLOW_RESPONSE') {
-			let Entry=Pending.get(Data.id);
+			const Entry=Pending.get(Data.id);
 			if (Entry===undefined) {
 				return;
 			}
@@ -108,7 +108,7 @@
 			if ((typeof Data.x!=='number')||(typeof Data.y!=='number')) {
 				return;
 			}
-			let Target=FindTarget(document.elementFromPoint(Data.x, Data.y));
+			const Target=FindTarget(document.elementFromPoint(Data.x, Data.y));
 			if (Hovered!==Target) {
 				ClearHover();
 				Hovered=Target;
@@ -135,8 +135,8 @@
 				console.warn(Error);
 				return;
 			}
-			let Context={x: Data.x, y: Data.y};
-			let Target=((typeof Data.x==='number')?(typeof Data.y==='number'):false)
+			const Context={x: Data.x, y: Data.y};
+			const Target=((typeof Data.x==='number')?(typeof Data.y==='number'):false)
 				?FindTarget(document.elementFromPoint(Data.x, Data.y)):null;
 			if (Target!==null) {
 				Context.targetId=Target.id;
@@ -149,7 +149,7 @@
 					}
 				}
 			}
-			for (let Listener of DropListeners) {
+			for (const Listener of DropListeners) {
 				try {
 					Listener(Item, Context);
 				}
@@ -169,13 +169,13 @@
 			return PortPromise;
 		}
 		PortPromise=new Promise((Resolve, Reject) => {
-			let Timeout=setTimeout(() => {
+			const Timeout=setTimeout(() => {
 				Host.removeEventListener('flow_port_ready', Ready);
 				PortPromise=null;
 				Reject(new Error('FLOW_PORT was not provided by the host'));
 			}, 10000);
 			function Ready() {
-				let Found=Host.FLOW_PORT;
+				const Found=Host.FLOW_PORT;
 				if ((Found===undefined)||(Found===null)) {
 					return;
 				}
@@ -194,7 +194,7 @@
 
 	function Request(Type, Payload) {
 		return Connect().then((Connected) => new Promise((Resolve, Reject) => {
-			let Id=++NextId;
+			const Id=++NextId;
 			Pending.set(Id, {resolve: Resolve, reject: Reject});
 			try {
 				Connected.postMessage({type: Type, payload: Payload??{}, id: Id});
@@ -207,7 +207,7 @@
 	}
 
 	function Generate(Value) {
-		let Result=RequireRecord(Value, 'generation');
+		const Result=RequireRecord(Value, 'generation');
 		return {
 			mediaId: RequireString(Result.mediaId, 'mediaId'),
 			base64: RequireString(Result.base64, 'base64'),
@@ -215,17 +215,17 @@
 		};
 	}
 
-	let TestFlow={
+	const TestFlow={
 		media: {
 			select(Options) {
-				let Input=typeof Options==='string'?{id: Options}:Options??{};
+				const Input=typeof Options==='string'?{id: Options}:Options??{};
 				return Request('FLOW_SELECT_MEDIA', {
 					preSelectId: Input.id,
 					filter: Input.filter??'all'
 				}).then((Result) => ((Result===null)||(Result===undefined))?null:Media(Result));
 			},
 			selectMultiple(Options) {
-				let Input=typeof Options==='number'?{maxCount: Options}:Options??{};
+				const Input=typeof Options==='number'?{maxCount: Options}:Options??{};
 				return Request('FLOW_SELECT_MEDIA_MULTI', {
 					maxCount: Input.maxCount,
 					filter: Input.filter??'all',
@@ -239,7 +239,7 @@
 			},
 			getBase64(Options) {
 				return Request('FLOW_MEDIA_GET_BASE64', {mediaId: Options.mediaId}).then((Value) => {
-					let Result=RequireRecord(Value, 'base64 result');
+					const Result=RequireRecord(Value, 'base64 result');
 					return {
 						base64: RequireString(Result.base64, 'base64'),
 						mimeType: RequireString(Result.mimeType, 'mimeType')
@@ -251,7 +251,7 @@
 				return () => DropListeners.delete(Callback);
 			},
 			registerDropTarget(Options) {
-				let Target={element: Options.element, id: Options.id, onDrop: Options.onDrop, onHoverChange: Options.onHoverChange};
+				const Target={element: Options.element, id: Options.id, onDrop: Options.onDrop, onHoverChange: Options.onHoverChange};
 				DropTargets.add(Target);
 				return () => DropTargets.delete(Target);
 			}
@@ -302,7 +302,7 @@
 				}).then(Generate);
 			},
 			text(PromptOrOptions, Options) {
-				let Input=typeof PromptOrOptions==='string'?Options??{}:PromptOrOptions??{};
+				const Input=typeof PromptOrOptions==='string'?Options??{}:PromptOrOptions??{};
 				return Request('FLOW_GEN_TEXT', {
 					prompt: typeof PromptOrOptions==='string'?PromptOrOptions:Input.prompt??'',
 					systemInstruction: Input.systemInstruction,
@@ -316,7 +316,7 @@
 		camera: {
 			capture(Options) {
 				return Request('FLOW_CAPTURE_CAMERA', {facingMode: Options?.facingMode??'user'}).then((Value) => {
-					let Result=RequireRecord(Value, 'camera result');
+					const Result=RequireRecord(Value, 'camera result');
 					return {
 						base64: RequireString(Result.base64, 'base64'),
 						mimeType: RequireString(Result.mimeType, 'mimeType'),
@@ -331,14 +331,14 @@
 					frameRate: Options?.frameRate??30,
 					resolution: Options?.resolution??'medium'
 				}).then((Value) => {
-					let Result=RequireRecord(Value, 'stream result');
-					let StreamId=RequireString(Result.streamId, 'streamId');
+					const Result=RequireRecord(Value, 'stream result');
+					const StreamId=RequireString(Result.streamId, 'streamId');
 					let Callback=null;
 					function OnFrame(Event) {
 						if ((Host.FLOW_PARENT_ORIGIN!==undefined)?(Event.origin!==Host.FLOW_PARENT_ORIGIN):false) {
 							return;
 						}
-						let Data=Event.data;
+						const Data=Event.data;
 						if ((IsRecord(Data)===false)||(Data.type!=='FLOW_CAMERA_FRAME')||(Data.streamId!==StreamId)) {
 							return;
 						}
@@ -374,7 +374,7 @@
 		microphone: {
 			record(Options) {
 				return Request('FLOW_RECORD_MIC', {durationMs: Options?.durationMs??5000}).then((Value) => {
-					let Result=RequireRecord(Value, 'microphone result');
+					const Result=RequireRecord(Value, 'microphone result');
 					return {
 						base64: RequireString(Result.base64, 'base64'),
 						mimeType: RequireString(Result.mimeType, 'mimeType'),
@@ -399,7 +399,7 @@
 			keys(Options) {
 				return Request('FLOW_STORAGE_KEYS', {prefix: Options?.prefix}).then((Value) => {
 					if (Array.isArray(Value)===false) {
-						ThrowHelper.Throw(new TypeError('keys must be an array'));
+						throw new TypeError('keys must be an array');
 					}
 					return Value;
 				});

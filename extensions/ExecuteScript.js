@@ -2,20 +2,30 @@ var ExecuteScript=Function.extend(Object, function () {
 	var _=this(ExecuteScript);
 	ExecuteScript=_[ExecuteScript];
 
-	function ExecuteScript() {
+	function ExecuteScript($that) {
 		_['base'].apply(this, arguments);
+		let frame=document.createElement('iframe');
+		frame.style.display='none';
+		document.body.append(frame);
+		let $this=_(this);
+		$this.m_this=$that;
+		$this.m_frame=frame;
+		frame.contentWindow.addEventListener('error', (event) => {
+			Diagnostics.Capture.Uncaught('ExecuteScript uncaught error:', event.error??event.message);
+		});
+		frame.contentWindow.addEventListener('unhandledrejection', (event) => {
+			Diagnostics.Capture.Uncaught('ExecuteScript unhandled rejection:', event.reason);
+		});
 	}
 
-	_['public'].Run=async function (args) {
+	_['public'].Run=function (args) {
 		let code=args?.code??args?.source??args?.script;
-		if ((typeof code!=='string')||(code.trim().length===0)) {
+		if ((Object.prototype.toString.call(code)!=='[object String]')||(code.trim().length===0)) {
 			return {success: false, error: 'No code provided.'};
 		}
 		try {
-			let execute=new Function('args', `return (async function () {
-${code}
-}).call(this);`);
-			let result=await execute.call(this, args);
+			let execute=new (_(this).m_frame.contentWindow.Function)('args', code);
+			let result=execute.call(_(this).m_this, args);
 			return {success: true, result: result};
 		}
 		catch (error) {
@@ -23,7 +33,19 @@ ${code}
 		}
 	};
 
-	ExecuteScript.Default=new ExecuteScript();
+	_['public'].Dispose=function () {
+		_(this).m_frame.remove();
+		_(this).m_frame=null;
+		_(this).m_this=null;
+	};
+
+	_['protected'].m_this=null;
+	_['protected'].m_frame=null;
+
+	ExecuteScript.Default=new ExecuteScript(globalThis);
 	ExecuteScript.Run=ExecuteScript.Default.Run.bind(ExecuteScript.Default);
-	ExecuteScript.Run.Description='Execute JavaScript. Arguments: code, source, or script (string). Use return to expose a result and await asynchronous operations.';
+	ExecuteScript.Run.Description='Execute JavaScript synchronously in an iframe. Arguments: code, source, or script (string). Access the application through this and use return to expose a result.';
+	ExecuteScript.Dispose=function () {
+		ExecuteScript.Default.Dispose();
+	};
 });
