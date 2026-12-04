@@ -11,6 +11,7 @@ var Modules=Function.extend(Object, function () {
 		$this.m_removeScript=removeScript;
 		$this.m_services.set('Modules', this);
 		$this.m_services.set('Resource', Resource.Module.Default);
+		$this.m_services.set('SourceHelper', SourceHelper);
 	}
 
 	_['public'].Register=function (name, value) {

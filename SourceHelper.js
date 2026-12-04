@@ -6,6 +6,14 @@ var SourceHelper=Function.extend(Function, function () {
 		_['base'].apply(this, arguments);
 	}
 
+	SourceHelper.Read=async function (url) {
+		let response=await fetch(url);
+		if (false===response.ok) {
+			ThrowHelper.Throw(`Unable to read source: HTTP ${response.status}`);
+		}
+		return response.text();
+	};
+
 	SourceHelper.Parse=async function (url) {
 		let prefix='data:text/javascript;base64,';
 		let source;

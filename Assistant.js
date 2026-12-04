@@ -99,6 +99,7 @@ var Assistant=Function.extend(Participant, function () {
 編寫新模組時，請先閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
 依 Function.extend 宣告、公開方法與靜態 Run 的方式編寫完整 JavaScript。
 可用 Resource.List 列出可取得原碼的名稱，再以 Resource.Read，Arguments 為名稱，查閱原碼。
+未載入的外部原碼可以 SourceHelper.Read 讀取，Arguments 為原碼 URL；讀取原碼不需要 Modules.Install。
 使用 Modules.Install，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼","sourceType":"javascript"}。
 可按需安裝 ExecuteScript：Modules.Install 的 Arguments 為 {"name":"ExecuteScript","source":"https://esm.sh/gh/kenkin360/FlowAssistant/extensions/ExecuteScript.js?raw","sourceType":"url"}。安裝後以 ExecuteScript.Run 同步執行 JavaScript；以 this 存取應用程式環境，欲回傳結果須明確 return。程式碼啟動的非同步工作若產生未處理錯誤，會顯示在 Diagnostics。
 
