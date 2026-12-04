@@ -83,8 +83,6 @@ var Diagnostics=Function.extend(React.Component, function () {
 			$this.m_entries=[];
 			$this.m_listeners=new Set();
 			$this.m_originals=new Map();
-			$this.m_pending=false;
-			$this.m_pendingUncaught=false;
 			$this.m_hasUncaught=false;
 		}
 
@@ -97,57 +95,34 @@ var Diagnostics=Function.extend(React.Component, function () {
 				let original=console[level];
 				$this.m_originals.set(level, original);
 				console[level]=(...args) => {
-					try {
-						this.Record(level, args);
-					}
-					catch (error) {
-						original.call(console, 'Debug capture failed:', error);
-					}
+					this.Record(level, args);
 					return original.apply(console, args);
 				};
 			}
-			try {
-				globalThis.addEventListener('error', (event) => {
-					this.Uncaught('Uncaught error:', event.error??event.message);
-					event.preventDefault();
-				});
-				globalThis.addEventListener('unhandledrejection', (event) => {
-					this.Uncaught('Unhandled rejection:', event.reason);
-					event.preventDefault();
-				});
-			}
-			catch (error) {
-				console.error('Debug event subscription failed:', error);
-			}
+			globalThis.addEventListener('error', (event) => {
+				this.Uncaught('Uncaught error:', event.error??event.message);
+			});
+			globalThis.addEventListener('unhandledrejection', (event) => {
+				this.Uncaught('Unhandled rejection:', event.reason);
+			});
 		};
 
 		_['public'].Uncaught=function (message, error) {
-			console.error(message, error);
-			let $this=_(this);
-			$this.m_hasUncaught=true;
-			$this.m_pendingUncaught=true;
+			_(this).m_hasUncaught=true;
+			this.Record('error', [message, error], true);
 		};
 
-		_['public'].Record=function (level, args) {
+		_['public'].Record=function (level, args, uncaught) {
 			let $this=_(this);
 			$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${args.map((value) => this.Format(value)).join(' ')}`);
-			if (true===$this.m_pending) {
-				return;
-			}
-			$this.m_pending=true;
-			queueMicrotask(() => {
-				$this.m_pending=false;
-				let uncaught=$this.m_pendingUncaught;
-				$this.m_pendingUncaught=false;
-				for (let listener of $this.m_listeners) {
-					try {
-						listener(uncaught);
-					}
-					catch (error) {
-						$this.m_originals.get('error')?.call(console, 'Debug listener failed:', error);
-					}
+			for (let listener of $this.m_listeners) {
+				try {
+					listener(true===uncaught);
 				}
-			});
+				catch (error) {
+					$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ERROR ${this.Format(error)}`);
+				}
+			}
 		};
 
 		_['public'].Format=function (value) {
@@ -178,8 +153,6 @@ var Diagnostics=Function.extend(React.Component, function () {
 		_['protected'].m_entries=null;
 		_['protected'].m_listeners=null;
 		_['protected'].m_originals=null;
-		_['protected'].m_pending=false;
-		_['protected'].m_pendingUncaught=false;
 		_['protected'].m_hasUncaught=false;
 
 	});

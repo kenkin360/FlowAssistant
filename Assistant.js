@@ -67,11 +67,11 @@ var Assistant=Function.extend(Participant, function () {
 			if (true===turn?.signal.aborted) {
 				return null;
 			}
-			if (false===Boolean(response?.MethodName)) {
+			if (0===(response?.MethodName?.length??0)) {
 				complete?.(response, lastResult);
 				return;
 			}
-			if (true===Boolean(response?.Reply)) {
+			if (0<(response?.Reply?.length??0)) {
 				reply(response);
 			}
 			if (true===turn?.signal.aborted) {
@@ -82,7 +82,7 @@ var Assistant=Function.extend(Participant, function () {
 				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
 			}
 			catch (error) {
-				console.error('Method failed:', error);
+				ThrowHelper.Report(error, 'Method failed:');
 				lastResult=null;
 				completed.push({MethodName:response.MethodName, Result:error?.message??String(error), Failed:true});
 			}

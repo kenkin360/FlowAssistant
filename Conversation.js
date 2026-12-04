@@ -49,7 +49,7 @@ var Conversation=Function.extend(Object, function () {
 			listener();
 		}
 		catch (error) {
-			console.error('Subscriber failed:', error);
+			ThrowHelper.Report(error, 'Subscriber failed:');
 		}
 		return () => $this.m_listeners.delete(listener);
 	};
@@ -60,7 +60,7 @@ var Conversation=Function.extend(Object, function () {
 				listener();
 			}
 			catch (error) {
-				console.error('Subscriber failed:', error);
+				ThrowHelper.Report(error, 'Subscriber failed:');
 			}
 		}
 	};
@@ -81,10 +81,6 @@ var Conversation=Function.extend(Object, function () {
 			}
 		}
 		this.Publish(participant.Name, response.Reply??'', attachment);
-	};
-
-	_['public'].ReportError=function (error) {
-		console.error('Conversation error:', error);
 	};
 
 	_['public'].Stop=function (participant) {
@@ -134,7 +130,7 @@ var Conversation=Function.extend(Object, function () {
 			await recipient.Process(received, messages, turn, (response, resultAttachment) => _(this).PublishResponse(recipient, response, resultAttachment));
 		}).catch((error) => {
 			if (false===turn.signal.aborted) {
-				this.ReportError(error);
+				ThrowHelper.Report(error, 'Conversation error:');
 			}
 		}).finally(() => {
 			turns.delete(turn);
@@ -178,7 +174,7 @@ var Conversation=Function.extend(Object, function () {
 				});
 		}
 		catch (error) {
-			this.ReportError(error);
+			ThrowHelper.Report(error, 'Conversation error:');
 		}
 	};
 
@@ -186,7 +182,7 @@ var Conversation=Function.extend(Object, function () {
 		let $this=_(this);
 		let previous=$this.m_waiting.get(participant)??Promise.resolve();
 		let work=previous.then(() => $this.m_ready).then(() => $this.ProcessNotification(participant, event, value))
-			.catch((error) => this.ReportError(error)).finally(() => {
+			.catch((error) => ThrowHelper.Report(error, 'Conversation error:')).finally(() => {
 				if ($this.m_waiting.get(participant)===work) {
 					$this.m_waiting.delete(participant);
 				}

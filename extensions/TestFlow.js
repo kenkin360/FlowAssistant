@@ -15,21 +15,21 @@
 
 	function RequireRecord(Value, Name) {
 		if (IsRecord(Value)===false) {
-			throw new TypeError(Name+' must be an object');
+			ThrowHelper.Throw(new TypeError(Name+' must be an object'));
 		}
 		return Value;
 	}
 
 	function RequireString(Value, Name) {
 		if (typeof Value!=='string') {
-			throw new TypeError(Name+' must be a string');
+			ThrowHelper.Throw(new TypeError(Name+' must be a string'));
 		}
 		return Value;
 	}
 
 	function RequireNumber(Value, Name) {
 		if (typeof Value!=='number') {
-			throw new TypeError(Name+' must be a number');
+			ThrowHelper.Throw(new TypeError(Name+' must be a number'));
 		}
 		return Value;
 	}
@@ -399,7 +399,7 @@
 			keys(Options) {
 				return Request('FLOW_STORAGE_KEYS', {prefix: Options?.prefix}).then((Value) => {
 					if (Array.isArray(Value)===false) {
-						throw new TypeError('keys must be an array');
+						ThrowHelper.Throw(new TypeError('keys must be an array'));
 					}
 					return Value;
 				});

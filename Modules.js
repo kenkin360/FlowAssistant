@@ -29,7 +29,7 @@ var Modules=Function.extend(Object, function () {
 				await $this.Load('Upscale', Bundle.SourceUrl('extensions/Upscale.js'));
 			})().catch((error) => {
 				$this.m_startup=null;
-				throw error;
+				ThrowHelper.Throw(error);
 			});
 		}
 		return $this.m_startup;
@@ -112,7 +112,7 @@ var Modules=Function.extend(Object, function () {
 					_(this).Unload(name);
 				}
 			}
-			throw error;
+			ThrowHelper.Throw(error);
 		}
 	};
 
