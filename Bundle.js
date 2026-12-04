@@ -25,7 +25,10 @@ var Bundle=Function.extend(Function, function () {
 			}
 			catch (error) {
 				onProgress?.({...progress, Error: error});
-				throw error;
+				if (typeof ThrowHelper==='undefined') {
+					throw error;
+				}
+				ThrowHelper.Throw(error);
 			}
 		}
 		return loaded;

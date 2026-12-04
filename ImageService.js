@@ -38,10 +38,10 @@ var ImageService=Function.extend(Object, function () {
 		let output=null!=member?value[member]:value;
 		if (null!=output) {
 			if (false===(output instanceof Media)) {
-				if (true===Boolean(output.mediaId)) {
-					if (true===Boolean(output.mimeType)) {
-						if (false===Boolean(output.data)) {
-							if (false===Boolean(output.base64)) {
+				if (0<(output.mediaId?.length??0)) {
+					if (0<(output.mimeType?.length??0)) {
+						if (null==output.data) {
+							if (0===(output.base64?.length??0)) {
 								let content=await Flow.media.getBase64({mediaId: output.mediaId});
 								output={...output, ...content, mediaId: output.mediaId};
 							}
@@ -50,10 +50,10 @@ var ImageService=Function.extend(Object, function () {
 				}
 			}
 		}
-		let hasContent=(true===Boolean(output?.base64))||(undefined!==output?.data);
-		if ((output instanceof Media)||(true===Boolean(output?.mimeType)?hasContent:false)) {
+		let hasContent=(0<(output?.base64?.length??0))||(null!=output?.data);
+		if ((output instanceof Media)||((0<(output?.mimeType?.length??0))?hasContent:false)) {
 			if (false===(output instanceof Media)) {
-				if ((false===/^image\//.test(output.mimeType))||(false===Boolean(output.base64))) {
+				if ((false===/^image\//.test(output.mimeType))||(0===(output.base64?.length??0))) {
 					output=Media.From(output);
 				}
 				else {
@@ -91,7 +91,7 @@ var ImageService=Function.extend(Object, function () {
 
 	_['public'].ReadImageOutput=async function (value, image, methodName) {
 		let output=value?.image!==undefined?value.image:value;
-		if ((false===Boolean(output?.base64))||(false===/^image\//.test(output.mimeType))) {
+		if ((0===(output?.base64?.length??0))||(false===/^image\//.test(output.mimeType))) {
 			return null;
 		}
 		let dimensions=await _(this).GetDimensions(output);
@@ -105,20 +105,20 @@ var ImageService=Function.extend(Object, function () {
 	};
 
 	_['protected'].GetContent=async function (media) {
-		if (true===Boolean(media?.base64)) {
-			if (true===Boolean(media.mimeType)) {
+		if (0<(media?.base64?.length??0)) {
+			if (0<(media.mimeType?.length??0)) {
 				return media;
 			}
 		}
-		if (false===Boolean(media?.mediaId)) {
+		if (0===(media?.mediaId?.length??0)) {
 			ThrowHelper.Throw('The image has neither content nor a mediaId.');
 		}
 		let content=await Flow.media.getBase64({mediaId: media.mediaId});
-		if (false===Boolean(content?.base64)) {
+		if (0===(content?.base64?.length??0)) {
 			ThrowHelper.Throw('Flow did not return the selected image content.');
 		}
 		let mimeType=content.mimeType??media.mimeType;
-		if (false===Boolean(mimeType)) {
+		if (0===(mimeType?.length??0)) {
 			ThrowHelper.Throw('Flow did not return the selected image MIME type.');
 		}
 		return {...media, ...content, mimeType};
@@ -168,7 +168,7 @@ var ImageService=Function.extend(Object, function () {
 		let mediaId=image?.mediaId;
 		let aspectRatio=((request.AspectRatio==null)||('original'===request.AspectRatio))?(null!=image?_(this).GetAspectRatio(await _(this).GetDimensions(image)):undefined):request.AspectRatio;
 		if (null!=image) {
-			if (false===Boolean(mediaId)) {
+			if (0===(mediaId?.length??0)) {
 				let upload=await Flow.upload({base64: image.base64, mimeType: image.mimeType, name: image.title});
 				mediaId=upload.mediaId;
 			}

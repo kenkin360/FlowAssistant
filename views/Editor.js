@@ -73,7 +73,7 @@ var Editor=Function.extend(ViewBase, function () {
 		if ((null==target)||(true!==_(this).m_root?.contains(target))) {
 			return;
 		}
-		if (true===Boolean(target.dataset.ratio)) {
+		if (0<(target.dataset.ratio?.length??0)) {
 			this.SetRatio(target.dataset.ratio); return;
 		}
 		let controls=Object.assign(Object.create(null), {
@@ -105,7 +105,7 @@ var Editor=Function.extend(ViewBase, function () {
 				picture.SetSource(source);
 			}
 		}
-		else if (true===Boolean(image?.getAttribute('src'))) {
+		else if (null!=image?.getAttribute('src')) {
 			image.removeAttribute('src');
 		}
 		picture.Show(showImage);
@@ -115,7 +115,7 @@ var Editor=Function.extend(ViewBase, function () {
 				movie.src=source;
 			}
 		}
-		else if (true===Boolean(movie?.getAttribute('src'))) {
+		else if (null!=movie?.getAttribute('src')) {
 			movie.pause();
 			movie.removeAttribute('src');
 			movie.load();

@@ -27,7 +27,7 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 				this.Entries=JSON.parse(response.text);
 				resolve(this.Entries);
 			}).catch((error) => {
-				console.error(error);
+				ThrowHelper.Report(error);
 				resolve(this.Entries);
 			});
 		});

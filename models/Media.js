@@ -8,10 +8,10 @@ var Media=Function.extend(Object, function () {
 		this.MimeType=value.mimeType??this.MimeType;
 		this.Title=value.title??null;
 		this.MediaId=value.mediaId??null;
-		if (true===Boolean(value.data)) {
+		if (null!=value.data) {
 			this.Data=value.data;
 		}
-		else if (true===Boolean(value.base64)) {
+		else if (0<(value.base64?.length??0)) {
 			let binary=atob(value.base64);
 			let bytes=new Uint8Array(binary.length);
 			for (let i=0; i<binary.length; i++) {

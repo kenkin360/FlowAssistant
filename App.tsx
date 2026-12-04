@@ -26,7 +26,13 @@ var App=Function.extend(React.Component, function () {
 			_(this).Load(this);
 		}
 		catch (error) {
-			_(this).ShowError(error);
+			let $this=_(this);
+			$this.m_error=error;
+			$this.m_loading=false;
+			if (typeof ThrowHelper!=='undefined') {
+				ThrowHelper.Report(error);
+			}
+			this.forceUpdate();
 		}
 	};
 
@@ -35,26 +41,16 @@ var App=Function.extend(React.Component, function () {
 		$this.m_loading=false;
 		$this.m_renderer=null;
 		$this.m_error=error;
-		console.error(error);
+		if (typeof ThrowHelper!=='undefined') {
+			ThrowHelper.Report(error);
+		}
 		try {
 			this.forceUpdate();
 		}
 		catch (renderError) {
-			console.error('Unable to display the render failure:', renderError);
-		}
-	};
-
-	_['protected'].ShowError=function (error) {
-		let $this=_(this);
-		$this.m_loading=false;
-		$this.m_renderer=null;
-		$this.m_error=error;
-		console.error(error);
-		try {
-			this.forceUpdate();
-		}
-		catch (renderError) {
-			console.error('Unable to display the load failure:', renderError);
+			if (typeof ThrowHelper!=='undefined') {
+				ThrowHelper.Report(renderError, 'Unable to display the render failure:');
+			}
 		}
 	};
 
@@ -63,6 +59,22 @@ var App=Function.extend(React.Component, function () {
 		if (true===$this.m_loading) {
 			return;
 		}
+		let fail=(error) => {
+			$this.m_loading=false;
+			$this.m_renderer=null;
+			$this.m_error=error;
+			if (typeof ThrowHelper!=='undefined') {
+				ThrowHelper.Report(error);
+			}
+			try {
+				component.forceUpdate();
+			}
+			catch (renderError) {
+				if (typeof ThrowHelper!=='undefined') {
+					ThrowHelper.Report(renderError, 'Unable to display the load failure:');
+				}
+			}
+		};
 		try {
 			$this.m_loading=true;
 			$this.m_error=null;
@@ -80,7 +92,7 @@ var App=Function.extend(React.Component, function () {
 					await loaded.DisplayText.GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
 				}
 				catch (error) {
-					console.error('Translation failed:', error);
+					ThrowHelper.Report(error, 'Translation failed:');
 				}
 				try {
 					let sources=await loaded.SourceHelper.Parse(import.meta.url);
@@ -94,16 +106,16 @@ var App=Function.extend(React.Component, function () {
 					}
 				}
 				catch (error) {
-					console.error('Unable to read compiled source:', error);
+					ThrowHelper.Report(error, 'Unable to read compiled source:');
 				}
 				await loaded.Workspace.Load();
 				$this.m_loading=false;
 				$this.m_renderer=loaded.Workspace;
 				component.forceUpdate();
-			}).catch((error) => $this.ShowError(error));
+			}).catch((error) => fail(error));
 		}
 		catch (error) {
-			$this.ShowError(error);
+			fail(error);
 		}
 	};
 
