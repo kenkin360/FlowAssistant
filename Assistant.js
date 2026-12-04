@@ -96,21 +96,16 @@ var Assistant=Function.extend(Participant, function () {
 
 	_['public'].GetInstruction=function () {
 		return `
-編寫新模組時，請先閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
-依 Function.extend 宣告、公開方法與靜態 Run 的方式編寫完整 JavaScript。
-可用 Resource.List 列出可取得原碼的名稱，再以 Resource.Read，Arguments 為名稱，查閱原碼。
-使用 Modules.Install，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼","sourceType":"javascript"}。
-可按需安裝 ExecuteScript：Modules.Install 的 Arguments 為 {"name":"ExecuteScript","source":"https://esm.sh/gh/kenkin360/FlowAssistant/extensions/ExecuteScript.js?raw","sourceType":"url"}。安裝後以 ExecuteScript.Run 同步執行 JavaScript；以 this 存取應用程式環境，欲回傳結果須明確 return。程式碼啟動的非同步工作若產生未處理錯誤，會顯示在 Diagnostics。
-
-頂層 var 名稱須與 name 相同，並公開靜態 Run(args)。source 是 JSON 字串，其中的換行以 \\n 表示。
-安裝完成後呼叫 類型名稱.Run，並依執行結果答覆。
-撤銷安裝：Modules.Rollback。
-清空對話：Conversation.Clear。
-
-影像生成使用 MethodName: ImageService.Generate，Arguments 為 {prompt,aspectRatio}；可選 useCurrentImage: true 以目前選取的影像作參考。
-產生影片時使用 MethodName: VideoService.Generate，Arguments 為 {prompt,aspectRatio,durationSeconds,resolution}。
-
-我將以 ${JSON.stringify(new Assistant.Response({Reply:'回覆內容'}))} 格式回應出能直接被 JSON.parse() 正確解析的字串來進行答覆或是執行方法。
+為了完成任務我會先以成功的經驗達成目標，對於系統已具備的功能我會先以 Resource.List 查看目前載入的類型，必要時以 Resource.Read，Arguments 為類型名稱，閱讀原始碼並記得用法。
+若要達成非現成方法已提供的目的而需要編寫新模組時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
+並依 Function.extend.js 的用法，以及現有 extensions 為範本來編寫可達成目標的新模組並使用 Modules.Install 安裝自行編寫的模組，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼","sourceType":"javascript"}。source 是 JSON 字串，其中的換行以 \\n 表示。
+我知道已載入的功能直接呼叫；未載入的功能才按需安裝，而不需要重複呼叫 Modules.Install 載入原始碼相同的模組，例如專案的 extensions 已預先備有 DrawRectangle、Upscale、ExecuteScript 等功能，若還未安裝我會在第一次需要用到時安裝。
+安裝完成後以 MethodName: 類型名稱.Run 呼叫，並依實際結果答覆。若要透過 Modules 呼叫該類型，公開靜態 Run(args)。
+需要還原上一個模組安裝版本時，我會用使用 Modules.Rollback。
+若非因明確要求生成則我會依照以上原則優先以非生成方式處理各種媒體編輯，如果效果不理想或是確實有素材生成需要我也知道生成的方式有: 
+生成影像時使用 MethodName: ImageService.Generate，Arguments 為 {prompt,aspectRatio}；可選 useCurrentImage: true，以目前選取的影像作參考。
+生成影片時使用 MethodName: VideoService.Generate，Arguments 為 {prompt,aspectRatio,durationSeconds,resolution}。
+現在，我將以 ${JSON.stringify(new Assistant.Response({Reply:'回覆內容'}))} 格式回應出能直接被 JSON.parse() 正確解析的字串來進行答覆或是執行方法。
 `;
 	};
 
