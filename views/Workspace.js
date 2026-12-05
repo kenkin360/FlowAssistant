@@ -25,7 +25,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		this.Modules.Register('Conversation', this.Conversation);
 		this.Modules.Register('ImageService', this.ImageService);
 		this.Modules.Register('VideoService', this.VideoService);
-		$this.m_assistant=new Assistant(
+		$this.m_assistant=new Assistant2(
 			(name, args, previous) => this.Invoke(name, args, previous)
 			, (attachment) => this.ImageService.GetRequestOptions(attachment)
 			, (value) => this.ImageService.GetAttachment(value));
