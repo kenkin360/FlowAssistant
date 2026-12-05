@@ -1,14 +1,14 @@
 var Assistant2=Function.extend(Participant, function () {
 	var _=this(Assistant2);
 	Assistant2=_[Assistant2];
-	var AsyncFunction=Object.getPrototypeOf(async function () {}).constructor;
 
-	function Assistant2(execute, requestOptions, attachment, bootstrapDirective) {
+	function Assistant2(execute, requestOptions, attachment, bootstrapDirective, runScript) {
 		_['base'].call(this, 'assistant');
 		let $this=_(this);
 		$this.m_execute=execute;
 		$this.m_requestOptions=requestOptions;
 		$this.m_attachment=attachment;
+		$this.m_runScript=runScript;
 		$this.m_memo=new CognitiveMemo(bootstrapDirective??Assistant2.DefaultBootstrapDirective());
 	}
 
@@ -90,21 +90,17 @@ var Assistant2=Function.extend(Participant, function () {
 		}
 		console.log('Assistant2 response:', raw);
 		let code=Assistant2.StripCodeFence(raw);
-		let execute;
-		try {
-			execute=new AsyncFunction('ctx', code);
-		}
-		catch (error) {
-			turn.Retrial=new Retry(turn.Retrial.Left-1, code, String(error?.message??error), []);
-			return $this.Resolve(turn);
-		}
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
 		try {
-			let returned=await execute.call(null, context);
+			let execution=await $this.m_runScript(code, context);
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
+			if (false===execution.success) {
+				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
+			}
+			let returned=execution.result;
 			if (null===turn.Plan) {
 				return $this.Retry(turn, code, 'Call ctx.plan before returning.', logs);
 			}
@@ -237,6 +233,7 @@ var Assistant2=Function.extend(Participant, function () {
 	_['protected'].m_execute=null;
 	_['protected'].m_requestOptions=null;
 	_['protected'].m_attachment=null;
+	_['protected'].m_runScript=null;
 	_['protected'].m_memo=null;
 
 	var ContextRecord=Function.extend(Object, function () {

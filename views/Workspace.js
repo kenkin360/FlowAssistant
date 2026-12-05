@@ -28,7 +28,9 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_assistant=new Assistant2(
 			(name, args, previous) => this.Invoke(name, args, previous)
 			, (attachment) => this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.MediaWorkspace.GetActiveMedia())
-			, (value) => this.ImageService.GetAttachment(value));
+			, (value) => this.ImageService.GetAttachment(value)
+			, undefined
+			, (code, context) => ExecuteScript.RunAsync({code: code, context: context}));
 		this.Conversation.AddParticipant($this.m_assistant);
 		$this.m_unsubscribe=this.Conversation.Subscribe(() => this.Notify());
 		this.state={Focused:Workspace.Loaded.at(-1)?.Name, Hidden:new Set()};
