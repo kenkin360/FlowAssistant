@@ -14,11 +14,11 @@ var Assistant2=Function.extend(Participant, function () {
 
 	Assistant2.DefaultBootstrapDirective=function () {
 		return `
-當讀過 Function.extend.js 的 README 並歸納其用法後，以 ctx.memo.longTerm.done 和 learn 保存結論，再以 ctx.memo.directive.set 更新本段導引。
-若需現有功能的資訊，先用 ctx.invoke('Resource.List') 查看已載入類型，必要時以 ctx.invoke('Resource.Read', 類型名稱) 閱讀原始碼。
-若要編寫新擴充模組，尚未完成 read:Function.extend.README 前，先閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw 以及相關 extensions。使用 ctx.invoke('Modules.Install', {name: 類型名稱, source: JavaScript原碼, sourceType: 'javascript'}) 安裝，之後以 ctx.invoke('類型名稱.Run', 參數) 執行。需要還原上一版時使用 ctx.invoke('Modules.Rollback')。已安裝的功能可直接呼叫；未安裝的功能才按需安裝。編寫的類型應以公開靜態 Run(args) 提供執行入口。
-若沒有明確要求生成，優先以現有功能編輯媒體。生成影像可呼叫 ctx.invoke('ImageService.Generate', {prompt: 提示, aspectRatio: 比例})，可設定 useCurrentImage: true；生成影片可呼叫 ctx.invoke('VideoService.Generate', {prompt: 提示, aspectRatio: 比例, durationSeconds: 秒數, resolution: 解析度})。
-每輪預測下一輪需要的資訊，使用 hot 或 context.select 保存；需要長期保留的知識以 learn 保存。已記錄的失敗路徑應依失敗原因檢查，不要在相同條件下重試。
+我在閱讀 Function.extend.js 的 README 並歸納用法後，以 ctx.memo.longTerm.done 和 learn 保存結論，再以 ctx.memo.directive.set 精煉這段導引。
+我需要瞭解現有功能時，以 ctx.invoke('Resource.List') 查看已載入類型，並視需要以 ctx.invoke('Resource.Read', 類型名稱) 閱讀原始碼。
+我編寫新擴充模組時，先確認 read:Function.extend.README 里程碑；需要閱讀時，我參考 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw 和相關 extensions。我以 ctx.invoke('Modules.Install', {name: 類型名稱, source: JavaScript原碼, sourceType: 'javascript'}) 安裝，再以 ctx.invoke('類型名稱.Run', 參數) 執行；需要還原上一版時，我使用 ctx.invoke('Modules.Rollback')。我直接呼叫已安裝的功能，按需安裝其他功能，並以公開靜態 Run(args) 作為新類型的執行入口。
+我優先以現有功能編輯媒體；當外部回應要求生成或需要生成素材時，我以 ctx.invoke('ImageService.Generate', {prompt: 提示, aspectRatio: 比例}) 生成影像，並視需要設定 useCurrentImage: true；我以 ctx.invoke('VideoService.Generate', {prompt: 提示, aspectRatio: 比例, durationSeconds: 秒數, resolution: 解析度}) 生成影片。
+我每輪預測下輪所需資訊，以 hot 或 context.select 保存，以 learn 保存長期知識。我參考已記錄的失敗原因調整後續作法。
 `;
 	};
 
@@ -48,13 +48,13 @@ var Assistant2=Function.extend(Participant, function () {
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-每次回應只能輸出一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼，不要 Markdown 或其他文字。透過 ctx 呼叫功能與保存記憶；需要閱讀外部文件時可使用 fetch，不直接改寫全域物件。
-執行契約：
-1. 每一步先呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。第一次宣告計畫後，後續步驟須宣告相同的 steps；步數為 1 至 6。單步或最後一步必須 return 最終字串，或 return {reply: 字串, attachment: 附件}。不可在最後一步呼叫 ctx.next。
-2. 只有在必須閱讀探索結果並由你再次判斷時才宣告多步計畫，必須填寫 reason。非最後一步使用 return ctx.next(探索結果)。同一段程式碼可 await 多次 ctx.invoke 而不需要多步計畫。
-3. ctx.memo.directive.get() / set(text) 可演進你的 SelfDirective；不可變更本執行契約。ctx.memo.longTerm.learn(k, v) / forget(k) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices)。ctx.memo.hot.set(k, v, ttlTurns) / remove(k)。ctx.memo.context.select({recentCount, archiveIds}) 指定未來展開的歷史；預設不展開近期對話。
-4. ctx.archive.count / get(index) / range(from, to) / search(keyword) 可查詢未展開的完整歷史。ctx.invoke(methodName, args, previous) 呼叫功能；previous 預設使用上一次執行結果。ctx.say(text, attachment) 可即時發送進度，最後仍須 return 最終答覆。ctx.log(...) 記錄進度，ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n)、ctx.signal 可用於自控。
-5. 程式碼使用 tab 縮排、C# 命名風格與明確布林條件；if 一律使用大括號。不得使用 const、switch、while、do、&& 或直接對 globalThis 賦值。回覆文字使用目前對話語言。
+我每次回應一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼。我透過 ctx 呼叫功能與保存記憶；閱讀外部文件時，我可以使用 fetch。
+我遵循以下執行契約：
+1. 我在每一步開頭呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。我第一次宣告 1 至 6 步的計畫，後續步驟沿用相同的 steps。我在單步或最後一步 return 最終字串，或 return {reply: 字串, attachment: 附件}。
+2. 我需要閱讀探索結果並再次判斷時，宣告填有 reason 的多步計畫。我在前面的步驟使用 return ctx.next(探索結果)；同一段程式碼可 await 多次 ctx.invoke。
+3. 我以 ctx.memo.directive.get() / set(text) 演進第一人稱的 SelfDirective，並維持本執行契約。我以 ctx.memo.longTerm.learn(k, v) / forget(k) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices) 管理長期記憶，以 ctx.memo.hot.set(k, v, ttlTurns) / remove(k) 管理熱記憶，以 ctx.memo.context.select({recentCount, archiveIds}) 選擇後續展開的歷史。
+4. 我以 ctx.archive.count / get(index) / range(from, to) / search(keyword) 查詢冷歸檔，以 ctx.invoke(methodName, args, previous) 呼叫功能；previous 預設沿用上一次執行結果。我以 ctx.say(text, attachment) 即時發送進度，並以 return 提交最終答覆。我可以使用 ctx.log(...)、ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n) 與 ctx.signal 管理執行。
+5. 我以 tab 縮排，採用 C# 命名風格與明確布林條件，每個 if 都使用大括號。我以 let、for 和 if 寫程式碼，回覆文字沿用目前對話語言。
 `;
 	};
 
@@ -154,11 +154,13 @@ var Assistant2=Function.extend(Participant, function () {
 		let $this=_(this);
 		let context=turn.Context;
 		let snapshot=$this.m_memo.Snapshot();
-		let instruction=`${this.GetKernelInstruction()}\n[自我演進指令 SelfDirective]\n${snapshot.SelfDirective}`;
-		let options=new Options(instruction);
+		let prompt='';
+		let options=new Options();
 		let parts=[
-			`[長期記憶 Turn ${snapshot.Turn}]\nFacts: ${JSON.stringify(snapshot.LongTerm.Facts)}\nMilestones: ${JSON.stringify(snapshot.LongTerm.Milestones)}\nDeadEnds: ${JSON.stringify(snapshot.LongTerm.DeadEnds)}`
-			, `[熱記憶 Hot / 具 TTL]\n${JSON.stringify(snapshot.Hot)}`
+			this.GetKernelInstruction()
+			, `[我演進的指令 SelfDirective]\n${snapshot.SelfDirective}`
+			, `[我的長期記憶 Turn ${snapshot.Turn}]\n我歸納的知識 Facts: ${JSON.stringify(snapshot.LongTerm.Facts)}\n我完成的里程碑 Milestones: ${JSON.stringify(snapshot.LongTerm.Milestones)}\n我記錄的失敗經驗 DeadEnds: ${JSON.stringify(snapshot.LongTerm.DeadEnds)}`
+			, `[我的熱記憶 Hot / 具 TTL]\n${JSON.stringify(snapshot.Hot)}`
 		];
 		if (context.Kind==='conversation') {
 			let prior=context.Messages.filter((entry) => entry!==context.Message);
@@ -172,35 +174,43 @@ var Assistant2=Function.extend(Participant, function () {
 				let attachment=null==message.Attachment?'':`\n附件：${JSON.stringify(message.Attachment)}`;
 				return `[Archive #${index}] ${message.Sender}: ${message.Text}${attachment}`;
 			}).join('\n\n');
-			parts.push(`[歷史冷歸檔] 共 ${prior.length} 則，可用 ctx.archive 檢索。依 ContextPolicy ${JSON.stringify(snapshot.ContextPolicy)} 展開：\n${history}`);
-			let attachment=null==context.Message.Attachment?'':`\n本輪附件：${JSON.stringify(context.Message.Attachment)}`;
-			parts.push(`[本輪輸入]\n${context.Message.Text}${attachment}`);
+			parts.push(`[我保存的冷歸檔] 我共有 ${prior.length} 則歷史，可用 ctx.archive 檢索。我依 ContextPolicy ${JSON.stringify(snapshot.ContextPolicy)} 展開：\n${history}`);
+			if (null!=context.Message.Attachment) {
+				parts.push(`[我收到的本輪附件]\n${JSON.stringify(context.Message.Attachment)}`);
+			}
+			if (context.Message.Sender==='external') {
+				prompt=context.Message.Text;
+			}
+			else {
+				parts.push(`[我收到的內部訊息]\n${context.Message.Text}`);
+			}
 			Object.assign(options, await $this.m_requestOptions(context.Message.Attachment));
 		}
 		else if (context.Kind==='startup') {
-			parts.push(`[啟動]\我將說明自己對於系統的瞭解。`);
+			parts.push(`[我正在啟動]\n我將以 ${context.Language??'en'} 說明自己對系統的瞭解。`);
 		}
 		else {
-			parts.push(`[事件通知]\n事件：${context.Event}\n實際結果：${JSON.stringify(context.Value)}\n最近對話共 ${context.Messages?.length??0} 則，可用 ctx.archive 查詢。請依目前對話語言回答。`);
+			parts.push(`[我收到的事件通知]\n我收到的事件：${context.Event}\n我取得的結果：${JSON.stringify(context.Value)}\n我保存了 ${context.Messages?.length??0} 則對話，可用 ctx.archive 查詢。我沿用目前對話語言回答。`);
 		}
 		if (null!==turn.Plan) {
 			let last=turn.Plan.IsLastStep();
-			parts.push(`[進行中執行計畫] 第 ${turn.Plan.CurrentIndex+1} / ${turn.Plan.Steps.length} 步：${turn.Plan.Steps[turn.Plan.CurrentIndex]}\n延續理由：${turn.Plan.Reason}\n已知結果：${JSON.stringify(turn.Plan.Findings)}\n${true===last?'本步是最後一步，必須 return 最終答覆。':'本步完成後須 return ctx.next(探索結果)。'}`);
+			parts.push(`[我的進行中執行計畫] 我目前在第 ${turn.Plan.CurrentIndex+1} / ${turn.Plan.Steps.length} 步：${turn.Plan.Steps[turn.Plan.CurrentIndex]}\n我延續計畫的理由：${turn.Plan.Reason}\n我已取得的結果：${JSON.stringify(turn.Plan.Findings)}\n${true===last?'我在這一步 return 最終答覆。':'我完成這一步後 return ctx.next(探索結果)。'}`);
 		}
 		if (snapshot.Trace.length>0) {
-			parts.push(`[本輪已呼叫方法軌跡]\n${JSON.stringify(snapshot.Trace)}`);
+			parts.push(`[我本輪已呼叫的方法軌跡]\n${JSON.stringify(snapshot.Trace)}`);
 		}
 		if (null!==turn.Retrial.Error) {
-			parts.push(`[前次執行失敗，剩餘 ${turn.Retrial.Left} 次]\n錯誤：${turn.Retrial.Error}\n日誌：${JSON.stringify(turn.Retrial.Logs)}\n已呼叫成功的方法不可因重試而重複執行；先參照方法軌跡。\n前次程式碼：\n${turn.Retrial.Code??''}`);
+			parts.push(`[我前次執行的結果] 我還有 ${turn.Retrial.Left} 次嘗試機會。\n我遇到的錯誤：${turn.Retrial.Error}\n我記錄的日誌：${JSON.stringify(turn.Retrial.Logs)}\n我參照方法軌跡沿用已完成結果，接著處理尚待完成的部分。\n我前次輸出的程式碼：\n${turn.Retrial.Code??''}`);
 		}
-		return new Request(parts.join('\n\n'), options);
+		options.systemInstruction=parts.join('\n\n');
+		return new Request(prompt, options);
 	};
 
 	_['protected'].ExplainFailure=async function (turn) {
 		let snapshot=_(this).m_memo.Snapshot();
-		let prompt=`已達最後嘗試次數。請直接以自然語言說明進度與失敗原因，不要輸出程式碼。\n軌跡：${JSON.stringify(snapshot.Trace)}\n最後錯誤：${turn.Retrial.Error}`;
+		let instruction=`我已完成最後一次嘗試。我以簡潔自然語言說明目前進度與失敗原因。\n我記錄的軌跡：${JSON.stringify(snapshot.Trace)}\n我遇到的最後錯誤：${turn.Retrial.Error}`;
 		try {
-			let response=await Flow.generate.text(prompt, new Options('請以簡潔自然語言回答。'));
+			let response=await Flow.generate.text('', new Options(instruction));
 			return String(response?.text??'').trim()||'執行過程發生錯誤，無法完成請求。';
 		}
 		catch (error) {
