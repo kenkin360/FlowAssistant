@@ -27,7 +27,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		this.Modules.Register('VideoService', this.VideoService);
 		$this.m_assistant=new Assistant2(
 			(name, args, previous) => this.Invoke(name, args, previous)
-			, (attachment) => this.ImageService.GetRequestOptions(attachment)
+			, (attachment) => this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.MediaWorkspace.GetActiveMedia())
 			, (value) => this.ImageService.GetAttachment(value));
 		this.Conversation.AddParticipant($this.m_assistant);
 		$this.m_unsubscribe=this.Conversation.Subscribe(() => this.Notify());
@@ -86,13 +86,15 @@ var Workspace=Function.extend(ViewBase, function () {
 		return _(this).m_generating;
 	};
 
-	_['public'].SelectImage=async function () {
-		let image=await this.ImageService.Select();
-		if (null!=image) {
-			this.MediaWorkspace.Add(image);
-			this.Conversation.ReportResult(_(this).m_assistant, 'Media selected', image);
+	_['public'].SelectMedia=async function () {
+		let media=await this.ImageService.Select();
+		for (let item of media) {
+			this.MediaWorkspace.Add(item);
 		}
-		return image;
+		if (media.length>0) {
+			this.Conversation.ReportResult(_(this).m_assistant, 'Media selected', media.at(-1));
+		}
+		return media;
 	};
 
 	_['public'].CaptureImage=async function () {
