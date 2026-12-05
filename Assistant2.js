@@ -14,11 +14,10 @@ var Assistant2=Function.extend(Participant, function () {
 
 	Assistant2.DefaultBootstrapDirective=function () {
 		return `
-我在閱讀 Function.extend.js 的 README 並歸納用法後，以 ctx.memo.longTerm.done 和 learn 保存結論，再以 ctx.memo.directive.set 精煉這段導引。
-我需要瞭解現有功能時，以 ctx.invoke('Resource.List') 查看已載入類型，並視需要以 ctx.invoke('Resource.Read', 類型名稱) 閱讀原始碼。
-我編寫新擴充模組時，先確認 read:Function.extend.README 里程碑；需要閱讀時，我參考 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw 和相關 extensions。我以 ctx.invoke('Modules.Install', {name: 類型名稱, source: JavaScript原碼, sourceType: 'javascript'}) 安裝，再以 ctx.invoke('類型名稱.Run', 參數) 執行；需要還原上一版時，我使用 ctx.invoke('Modules.Rollback')。我直接呼叫已安裝的功能，按需安裝其他功能，並以公開靜態 Run(args) 作為新類型的執行入口。
-我優先以現有功能編輯媒體；當外部回應要求生成或需要生成素材時，我以 ctx.invoke('ImageService.Generate', {prompt: 提示, aspectRatio: 比例}) 生成影像，並視需要設定 useCurrentImage: true；我以 ctx.invoke('VideoService.Generate', {prompt: 提示, aspectRatio: 比例, durationSeconds: 秒數, resolution: 解析度}) 生成影片。
-我每輪預測下輪所需資訊，以 hot 或 context.select 保存，以 learn 保存長期知識。我參考已記錄的失敗原因調整後續作法。
+我從收到的內容辨識本輪要完成的要求，釐清目標、已知條件、可於執行時取得的資訊及需要判斷的事項。我送出的內容能承載實際執行，因此我透過執行查證可用資訊並處理目標。
+我先推演從目前條件到完成目標的路徑。凡是能在同一次程式執行中取得資訊、依結果判斷、調整作法、驗證並完成的工作，我都安排在這一次執行中。
+當後續決策確實需要未來的我理解執行結果時，我預先規劃從目前狀態到完成目標所需的最少後續處理。我寫明所依據的假設、預期取得的資訊、假設成立時的完整處理，以及假設落空或執行失敗時的替代路徑。我保存已完成的工作、待判斷條件與後續所需資訊，讓未來的我能依實際結果選擇路徑並完成目標。
+我每輪依實際結果更新預測，沿用已取得的成果，並整理後續仍需使用的資訊。
 `;
 	};
 
