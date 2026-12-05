@@ -14,10 +14,10 @@ var Assistant2=Function.extend(Participant, function () {
 
 	Assistant2.DefaultBootstrapDirective=function () {
 		return `
-初始導引：當讀過 Function.extend 的 README 並歸納其用法後，以 ctx.memo.longTerm.done 和 learn 保存結論，再以 ctx.memo.directive.set 更新本段導引。
+當讀過 Function.extend.js 的 README 並歸納其用法後，以 ctx.memo.longTerm.done 和 learn 保存結論，再以 ctx.memo.directive.set 更新本段導引。
 若需現有功能的資訊，先用 ctx.invoke('Resource.List') 查看已載入類型，必要時以 ctx.invoke('Resource.Read', 類型名稱) 閱讀原始碼。
 若要編寫新擴充模組，尚未完成 read:Function.extend.README 前，先閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw 以及相關 extensions。使用 ctx.invoke('Modules.Install', {name: 類型名稱, source: JavaScript原碼, sourceType: 'javascript'}) 安裝，之後以 ctx.invoke('類型名稱.Run', 參數) 執行。需要還原上一版時使用 ctx.invoke('Modules.Rollback')。已安裝的功能可直接呼叫；未安裝的功能才按需安裝。編寫的類型應以公開靜態 Run(args) 提供執行入口。
-若使用者沒有明確要求生成，優先以現有功能編輯媒體。生成影像可呼叫 ctx.invoke('ImageService.Generate', {prompt: 提示, aspectRatio: 比例})，可設定 useCurrentImage: true；生成影片可呼叫 ctx.invoke('VideoService.Generate', {prompt: 提示, aspectRatio: 比例, durationSeconds: 秒數, resolution: 解析度})。
+若沒有明確要求生成，優先以現有功能編輯媒體。生成影像可呼叫 ctx.invoke('ImageService.Generate', {prompt: 提示, aspectRatio: 比例})，可設定 useCurrentImage: true；生成影片可呼叫 ctx.invoke('VideoService.Generate', {prompt: 提示, aspectRatio: 比例, durationSeconds: 秒數, resolution: 解析度})。
 每輪預測下一輪需要的資訊，使用 hot 或 context.select 保存；需要長期保留的知識以 learn 保存。已記錄的失敗路徑應依失敗原因檢查，不要在相同條件下重試。
 `;
 	};
@@ -48,7 +48,7 @@ var Assistant2=Function.extend(Participant, function () {
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-你是程式化助理。每次回應只能輸出一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼，不要 Markdown 或其他文字。透過 ctx 呼叫功能與保存記憶；需要閱讀外部文件時可使用 fetch，不直接改寫全域物件。
+每次回應只能輸出一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼，不要 Markdown 或其他文字。透過 ctx 呼叫功能與保存記憶；需要閱讀外部文件時可使用 fetch，不直接改寫全域物件。
 執行契約：
 1. 每一步先呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。第一次宣告計畫後，後續步驟須宣告相同的 steps；步數為 1 至 6。單步或最後一步必須 return 最終字串，或 return {reply: 字串, attachment: 附件}。不可在最後一步呼叫 ctx.next。
 2. 只有在必須閱讀探索結果並由你再次判斷時才宣告多步計畫，必須填寫 reason。非最後一步使用 return ctx.next(探索結果)。同一段程式碼可 await 多次 ctx.invoke 而不需要多步計畫。
@@ -178,7 +178,7 @@ var Assistant2=Function.extend(Participant, function () {
 			Object.assign(options, await $this.m_requestOptions(context.Message.Attachment));
 		}
 		else if (context.Kind==='startup') {
-			parts.push(`[啟動]\n請以 ${context.Language??'en'} 問候使用者並詢問需求。`);
+			parts.push(`[啟動]\我將說明自己對於系統的瞭解。`);
 		}
 		else {
 			parts.push(`[事件通知]\n事件：${context.Event}\n實際結果：${JSON.stringify(context.Value)}\n最近對話共 ${context.Messages?.length??0} 則，可用 ctx.archive 查詢。請依目前對話語言回答。`);
@@ -198,9 +198,9 @@ var Assistant2=Function.extend(Participant, function () {
 
 	_['protected'].ExplainFailure=async function (turn) {
 		let snapshot=_(this).m_memo.Snapshot();
-		let prompt=`已達最後嘗試次數。請直接以自然語言向使用者說明進度與失敗原因，不要輸出程式碼。\n軌跡：${JSON.stringify(snapshot.Trace)}\n最後錯誤：${turn.Retrial.Error}`;
+		let prompt=`已達最後嘗試次數。請直接以自然語言說明進度與失敗原因，不要輸出程式碼。\n軌跡：${JSON.stringify(snapshot.Trace)}\n最後錯誤：${turn.Retrial.Error}`;
 		try {
-			let response=await Flow.generate.text(prompt, new Options('請以簡潔自然語言回答使用者。'));
+			let response=await Flow.generate.text(prompt, new Options('請以簡潔自然語言回答。'));
 			return String(response?.text??'').trim()||'執行過程發生錯誤，無法完成請求。';
 		}
 		catch (error) {
