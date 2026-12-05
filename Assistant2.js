@@ -28,13 +28,14 @@ var Assistant2=Function.extend(Participant, function () {
 			, (response, result) => reply(response, _(this).m_attachment(result)));
 	};
 
-	_['public'].Start=function (language, turn, reply, complete) {
-		let context=new ContextRecord('startup');
-		context.Language=language;
-		return this.Consult(context, turn, reply, complete);
+	_['public'].Start=function () {
+		return Promise.resolve();
 	};
 
 	_['public'].Notify=function (event, value, messages, turn, reply, complete) {
+		if (null==value) {
+			return Promise.resolve();
+		}
 		let context=new ContextRecord('notification', null, messages);
 		context.Event=event;
 		context.Value=value;
@@ -74,14 +75,18 @@ var Assistant2=Function.extend(Participant, function () {
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
-			raw=(await Flow.generate.text(request.Prompt, request.Options))?.text;
+			if (0===request.Prompt.length) {
+				return null;
+			}
+			raw=(await Flow.generate.text(request.Prompt, JSON.parse(JSON.stringify(request.Options))))?.text;
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
 		}
 		catch (error) {
-			ThrowHelper.Report(error, 'Assistant2 request failed:');
-			turn.Retrial=new Retry(turn.Retrial.Left-1, null, String(error?.message??error), []);
+			let message=String(error?.message??error?.code??error?.name??error);
+			ThrowHelper.Report(new Error(message), 'Assistant2 request failed:');
+			turn.Retrial=new Retry(turn.Retrial.Left-1, null, message, []);
 			return $this.Resolve(turn);
 		}
 		console.log('Assistant2 response:', raw);
@@ -186,10 +191,8 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 			Object.assign(options, await $this.m_requestOptions(context.Message.Attachment));
 		}
-		else if (context.Kind==='startup') {
-			parts.push(`[我正在啟動]\n我將以 ${context.Language??'en'} 說明自己對系統的瞭解。`);
-		}
 		else {
+			prompt=JSON.stringify(context.Value)??'';
 			parts.push(`[我收到的事件通知]\n我收到的事件：${context.Event}\n我取得的結果：${JSON.stringify(context.Value)}\n我保存了 ${context.Messages?.length??0} 則對話，可用 ctx.archive 查詢。我沿用目前對話語言回答。`);
 		}
 		if (null!==turn.Plan) {
@@ -206,17 +209,9 @@ var Assistant2=Function.extend(Participant, function () {
 		return new Request(prompt, options);
 	};
 
-	_['protected'].ExplainFailure=async function (turn) {
-		let snapshot=_(this).m_memo.Snapshot();
-		let instruction=`我已完成最後一次嘗試。我以簡潔自然語言說明目前進度與失敗原因。\n我記錄的軌跡：${JSON.stringify(snapshot.Trace)}\n我遇到的最後錯誤：${turn.Retrial.Error}`;
-		try {
-			let response=await Flow.generate.text('', new Options(instruction));
-			return String(response?.text??'').trim()||'執行過程發生錯誤，無法完成請求。';
-		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Assistant2 failure explanation failed:');
-			return '執行過程發生錯誤，無法完成請求。';
-		}
+	_['protected'].ExplainFailure=function (turn) {
+		let error=String(turn.Retrial.Error??'').slice(0, 200);
+		return 0===error.length?'Unable to complete the request.':`Unable to complete the request: ${error}`;
 	};
 
 	Assistant2.StripCodeFence=function (value) {
