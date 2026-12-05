@@ -77,7 +77,7 @@ var Editor=Function.extend(ViewBase, function () {
 			this.SetRatio(target.dataset.ratio); return;
 		}
 		let controls=Object.assign(Object.create(null), {
-			select: () => workspace.SelectImage()
+			select: () => workspace.SelectMedia()
 			, camera: () => workspace.CaptureImage()
 			, download: () => workspace.DownloadMedia()
 			, generate: () => workspace.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), workspace.MediaWorkspace.GetActiveMedia() instanceof Media.Image))
