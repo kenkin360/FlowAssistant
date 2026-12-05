@@ -51,8 +51,8 @@ var Assistant2=Function.extend(Participant, function () {
 		return `
 我每次回應一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼。我透過 ctx 呼叫功能與保存記憶；閱讀外部文件時，我可以使用 fetch。
 我遵循以下執行契約：
-1. 我在每一步開頭呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。我第一次宣告 1 至 6 步的計畫，後續步驟沿用相同的 steps。我在單步或最後一步 return 最終字串，或 return {reply: 字串, attachment: 附件}。
-2. 我需要閱讀探索結果並再次判斷時，宣告填有 reason 的多步計畫。我在前面的步驟使用 return ctx.next(探索結果)；同一段程式碼可 await 多次 ctx.invoke。
+1. 我在每一步開頭呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。我宣告 1 至 6 步的計畫。我在單步或最後一步 return 最終字串，或 return {reply: 字串, attachment: 附件}。
+2. 我需要閱讀探索結果並再次判斷時，宣告填有 reason 的多步計畫。我在前面的步驟使用 return ctx.next(探索結果)；同一段程式碼可 await 多次 ctx.invoke。我在後續步驟可以沿用原計畫，也可以依據新發現以 ctx.plan 改訂接下來的步驟，已取得的探索結果會保留。
 3. 我以 ctx.memo.directive.get() / set(text) 演進第一人稱的 SelfDirective，並維持本執行契約。我以 ctx.memo.longTerm.learn(k, v) / forget(k) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices) 管理長期記憶，以 ctx.memo.hot.set(k, v, ttlTurns) / remove(k) 管理熱記憶，以 ctx.memo.context.select({recentCount, archiveIds}) 選擇後續展開的歷史。
 4. 我以 ctx.archive.count / get(index) / range(from, to) / search(keyword) 查詢冷歸檔，以 ctx.invoke(methodName, args, previous) 呼叫功能；previous 預設沿用上一次執行結果。我以 ctx.say(text, attachment) 即時發送進度，並以 return 提交最終答覆。我可以使用 ctx.log(...)、ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n) 與 ctx.signal 管理執行。
 5. 我以 tab 縮排，採用 C# 命名風格與明確布林條件，每個 if 都使用大括號。我以 let、for 和 if 寫程式碼，回覆文字沿用目前對話語言。
@@ -443,7 +443,9 @@ var Assistant2=Function.extend(Participant, function () {
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 			}
 			else if (JSON.stringify(turn.Plan.Steps)!==JSON.stringify(steps)) {
-				throw new Error('A continuing step must preserve the declared plan.');
+				let findings=turn.Plan.Findings;
+				turn.Plan=new ExecutionPlan(steps.slice(), reason);
+				turn.Plan.Findings=findings;
 			}
 			this.Planned=true;
 		};
