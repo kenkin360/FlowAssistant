@@ -92,7 +92,7 @@ var Assistant2=Function.extend(Participant, function () {
 		let code=Assistant2.StripCodeFence(raw);
 		let execute;
 		try {
-			execute=new AsyncFunction('ctx', `'use strict';\n${code}`);
+			execute=new AsyncFunction('ctx', code);
 		}
 		catch (error) {
 			turn.Retrial=new Retry(turn.Retrial.Left-1, code, String(error?.message??error), []);
