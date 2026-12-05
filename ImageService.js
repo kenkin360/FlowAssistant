@@ -13,12 +13,24 @@ var ImageService=Function.extend(Object, function () {
 		if (false===(attachment instanceof Media.Image)) {
 			return [];
 		}
-		return [{base64: await attachment.ToBase64(), mimeType: attachment.MimeType}];
+		return [new MediaInput(await attachment.ToBase64(), attachment.MimeType)];
 	};
 
 	_['public'].GetRequestOptions=async function (attachment) {
-		let images=await this.GetRequestImages(attachment);
-		return 0<images.length?{images}:null;
+		if (false===(attachment instanceof Media)) {
+			return null;
+		}
+		let options=new RequestOptions(attachment);
+		if (null==attachment.Data) {
+			return options;
+		}
+		if (attachment instanceof Media.Image) {
+			options.images=await this.GetRequestImages(attachment);
+		}
+		else if (attachment instanceof Media.Video) {
+			options.videos=[new MediaInput(await attachment.ToBase64(), attachment.MimeType)];
+		}
+		return options;
 	};
 
 	_['public'].GetAttachment=function (value) {
@@ -125,20 +137,27 @@ var ImageService=Function.extend(Object, function () {
 	};
 
 	_['public'].Select=async function () {
-		let selected=await Flow.media.select({filter: 'image'});
-		if (null==selected) {
-			return null;
+		let selected=await Flow.media.selectMultiple({filter:'all'});
+		let media=[];
+		for (let item of selected??[]) {
+			let content=await _(this).GetContent(item);
+			let value={
+				id:`media_${Date.now()}_${media.length}`
+				, base64:content.base64
+				, mimeType:content.mimeType
+				, mediaId:content.mediaId
+				, title:content.name??'Imported media'
+				, durationSeconds:content.durationSeconds
+				, resolution:content.resolution
+			};
+			if (true===/^image\//.test(content.mimeType)) {
+				let dimensions=await _(this).GetDimensions(content);
+				value.width=dimensions.Width;
+				value.height=dimensions.Height;
+			}
+			media.push(Media.From(value));
 		}
-		selected=await _(this).GetContent(selected);
-		let dimensions=await _(this).GetDimensions(selected);
-		return new Media.Image({
-			id: `img_${Date.now()}`
-			, base64: selected.base64
-			, mimeType: selected.mimeType
-			, mediaId: selected.mediaId
-			, width: dimensions.Width, height: dimensions.Height
-			, title: selected.name??'Imported image'
-		});
+		return media;
 	};
 
 	_['public'].Capture=async function () {
@@ -206,5 +225,33 @@ var ImageService=Function.extend(Object, function () {
 	};
 
 	_['protected'].m_readDimensions=null;
+
+	var RequestOptions=Function.extend(Object, function () {
+		var _=this(RequestOptions);
+		RequestOptions=_[RequestOptions];
+
+		function RequestOptions(media) {
+			_['base'].apply(this, arguments);
+			this.media=media;
+		}
+
+		_['public'].media=null;
+		_['public'].images=undefined;
+		_['public'].videos=undefined;
+	});
+
+	var MediaInput=Function.extend(Object, function () {
+		var _=this(MediaInput);
+		MediaInput=_[MediaInput];
+
+		function MediaInput(base64, mimeType) {
+			_['base'].apply(this, arguments);
+			this.base64=base64;
+			this.mimeType=mimeType;
+		}
+
+		_['public'].base64='';
+		_['public'].mimeType='';
+	});
 });
 
