@@ -188,12 +188,17 @@ var Assistant2=Function.extend(Participant, function () {
 			else {
 				parts.push(`[我收到的內部訊息]\n${context.Message.Text}`);
 			}
-			Object.assign(options, await $this.m_requestOptions(context.Message.Attachment));
 		}
 		else {
 			prompt=JSON.stringify(context.Value)??'';
 			parts.push(`[我收到的事件通知]\n我收到的事件：${context.Event}\n我取得的結果：${JSON.stringify(context.Value)}\n我保存了 ${context.Messages?.length??0} 則對話，可用 ctx.archive 查詢。我沿用目前對話語言回答。`);
 		}
+		let additional=await $this.m_requestOptions(context.Message?.Attachment??context.Value);
+		if (null!=additional?.media) {
+			parts.push(`[我目前可使用的媒體]\n${JSON.stringify(additional.media)}`);
+		}
+		Object.assign(options, additional);
+		delete options.media;
 		if (null!==turn.Plan) {
 			let last=turn.Plan.IsLastStep();
 			parts.push(`[我的進行中執行計畫] 我目前在第 ${turn.Plan.CurrentIndex+1} / ${turn.Plan.Steps.length} 步：${turn.Plan.Steps[turn.Plan.CurrentIndex]}\n我延續計畫的理由：${turn.Plan.Reason}\n我已取得的結果：${JSON.stringify(turn.Plan.Findings)}\n${true===last?'我在這一步 return 最終答覆。':'我完成這一步後 return ctx.next(探索結果)。'}`);
@@ -278,6 +283,7 @@ var Assistant2=Function.extend(Participant, function () {
 
 		_['public'].systemInstruction='';
 		_['public'].images=undefined;
+		_['public'].videos=undefined;
 	});
 
 	var Response=Function.extend(Object, function () {
