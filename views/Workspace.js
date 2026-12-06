@@ -16,7 +16,7 @@ var Workspace=Function.extend(ViewBase, function () {
 				let editor=this.GetView('Editor');
 				return null==editor?this.Modules.Invoke(name, args, previous):editor.Invoke(name, args, previous);
 			}
-			, (attachment) => this.GetView('Editor')?.GetRequestOptions(attachment)??null
+			, () => this.GetView('Editor')?.GetActiveMedia()??null
 			, (value) => this.GetView('Editor')?.GetAttachment(value)??null
 			, undefined
 			, async (code, context) => {

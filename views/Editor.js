@@ -141,10 +141,6 @@ var Editor=Function.extend(ViewBase, function () {
 		return this.GetMediaHistory().find((entry) => entry.Id===value.id)??Media.From(value);
 	};
 
-	_['public'].GetRequestOptions=function (attachment) {
-		return this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.GetActiveMedia());
-	};
-
 	_['public'].GetAttachment=function (value) {
 		return this.ImageService.GetAttachment(value);
 	};

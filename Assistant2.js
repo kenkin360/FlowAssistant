@@ -2,11 +2,11 @@ var Assistant2=Function.extend(Participant, function () {
 	var _=this(Assistant2);
 	Assistant2=_[Assistant2];
 
-	function Assistant2(execute, requestOptions, attachment, bootstrapDirective, runScript) {
+	function Assistant2(execute, getMedia, attachment, bootstrapDirective, runScript) {
 		_['base'].call(this, 'assistant');
 		let $this=_(this);
 		$this.m_execute=execute;
-		$this.m_requestOptions=requestOptions;
+		$this.m_getMedia=getMedia;
 		$this.m_attachment=attachment;
 		$this.m_runScript=runScript;
 		$this.m_memo=new CognitiveMemo(bootstrapDirective??Assistant2.DefaultBootstrapDirective());
@@ -52,6 +52,7 @@ var Assistant2=Function.extend(Participant, function () {
 		return `
 我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {Reply, Attachment}。系統預設完成這一次執行。
 我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.Next(結果)。我可根據後續取得的結果調整計畫。
+我規劃時會預測每個步驟可能直接失敗的情形，並在計畫中保留可行的處理路徑，使後續的我能依實際結果繼續完成目標。
 我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。
 我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key)、ctx.Memo.Context.Select({RecentCount, ArchiveIds}) 保存我選擇的資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，並可使用 ctx.Log(...)、ctx.Budget.RetriesLeft、ctx.Control.SetRetriesLeft(n) 與 ctx.Signal。
 `;
@@ -62,30 +63,44 @@ var Assistant2=Function.extend(Participant, function () {
 		if (true===turn.Signal?.aborted) {
 			return null;
 		}
-		if ((turn.Retrial.Left<1)||(turn.Generations>=24)) {
+		if (turn.Retrial.Left<1) {
 			return $this.CompleteFailure(turn);
 		}
-		turn.Generations+=1;
 		let request;
-		let raw;
 		try {
 			request=await $this.BuildRequest(turn);
-			if (true===turn.Signal?.aborted) {
-				return null;
-			}
-			if (0===request.Prompt.length) {
-				return null;
-			}
-			raw=(await Flow.generate.text(request.Prompt, JSON.parse(JSON.stringify(request.Options))))?.text;
-			if (true===turn.Signal?.aborted) {
-				return null;
-			}
 		}
 		catch (error) {
-			let message=String(error?.message??error?.code??error?.name??error);
-			ThrowHelper.Report(new Error(message), 'Assistant2 request failed:');
-			turn.Retrial=new Retry(turn.Retrial.Left-1, null, message, []);
-			return $this.Resolve(turn);
+			Diagnostics.Capture.Record('error', ['Assistant2 request preparation failed:', error
+				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot()]);
+			throw error;
+		}
+		if (true===turn.Signal?.aborted) {
+			return null;
+		}
+		if (0===request.Prompt.length) {
+			return null;
+		}
+		let generationOptions;
+		try {
+			generationOptions=JSON.parse(JSON.stringify(request.Options));
+		}
+		catch (error) {
+			Diagnostics.Capture.Record('error', ['Assistant2 text options failed:', error, 'Options:', request.Options]);
+			throw error;
+		}
+		let raw;
+		try {
+			raw=(await Flow.generate.text(request.Prompt, generationOptions))?.text;
+		}
+		catch (error) {
+			Diagnostics.Capture.Record('error', ['Assistant2 text generation failed:', error
+				, 'Prompt:', request.Prompt, 'Options:', request.Options
+				, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot()]);
+			throw error;
+		}
+		if (true===turn.Signal?.aborted) {
+			return null;
 		}
 		console.log('Assistant2 response:', raw);
 		let code=Assistant2.StripCodeFence(raw);
@@ -106,12 +121,22 @@ var Assistant2=Function.extend(Participant, function () {
 		`;
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
+		Diagnostics.Capture.Record('debug', ['Assistant2 ctx:', 'Context:', context
+			, 'Attachment:', context.Attachment, 'Signal:', context.Signal
+			, 'Budget:', context.Budget, 'Plan:', turn.Plan, 'Memo:', context.Memo.Snapshot()
+			, 'Archive count:', context.Archive.Count
+			, 'Methods:', ['Plan', 'Next', 'Invoke', 'Say', 'Log', 'Memo.Snapshot'
+				, 'Memo.Directive.Get/Set', 'Memo.LongTerm.Learn/Forget/Done/HasDone/DeadEnd/PruneDeadEnds'
+				, 'Memo.Hot.Set/Remove', 'Memo.Context.Select', 'Archive.Count/Get/Range/Search'
+				, 'Control.SetRetriesLeft']]);
 		try {
 			let execution=await $this.m_runScript(script, context);
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
 			if (false===execution.success) {
+				Diagnostics.Capture.Record('error', ['Assistant2 script failed:', execution
+					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs]);
 				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
 			}
 			let returned=await execution.result;
@@ -218,12 +243,19 @@ var Assistant2=Function.extend(Participant, function () {
 			prompt=JSON.stringify(context.Value)??'';
 			data.Notification={Event:context.Event, ArchiveCount:context.Messages?.length??0};
 		}
-		let additional=await $this.m_requestOptions(context.Message?.Attachment??context.Value);
-		if (null!=additional?.media) {
-			data.Media=additional.media;
+		let attachment=context.Message?.Attachment??context.Value;
+		let media=attachment instanceof Media?attachment:$this.m_getMedia();
+		if (media instanceof Media) {
+			data.Media=media;
+			if (null!=media.Data) {
+				if (media instanceof Media.Image) {
+					options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+				else if (media instanceof Media.Video) {
+					options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+			}
 		}
-		Object.assign(options, additional);
-		delete options.media;
 		if (null!==turn.Plan) {
 			data.Plan={Steps:turn.Plan.Steps, CurrentIndex:turn.Plan.CurrentIndex
 				, Reason:turn.Plan.Reason, Findings:turn.Plan.Findings};
@@ -261,7 +293,7 @@ var Assistant2=Function.extend(Participant, function () {
 	};
 
 	_['protected'].m_execute=null;
-	_['protected'].m_requestOptions=null;
+	_['protected'].m_getMedia=null;
 	_['protected'].m_attachment=null;
 	_['protected'].m_runScript=null;
 	_['protected'].m_memo=null;
@@ -313,6 +345,20 @@ var Assistant2=Function.extend(Participant, function () {
 		_['public'].videos=undefined;
 	});
 
+	var MediaInput=Function.extend(Object, function () {
+		var _=this(MediaInput);
+		MediaInput=_[MediaInput];
+
+		function MediaInput(base64, mimeType) {
+			_['base'].apply(this, arguments);
+			this.base64=base64;
+			this.mimeType=mimeType;
+		}
+
+		_['public'].base64='';
+		_['public'].mimeType='';
+	});
+
 	var Response=Function.extend(Object, function () {
 		var _=this(Response);
 		Response=_[Response];
@@ -351,7 +397,6 @@ var Assistant2=Function.extend(Participant, function () {
 			this.Complete=complete;
 			this.Plan=null;
 			this.Retrial=new Retry(3);
-			this.Generations=0;
 		}
 
 		_['public'].Context=null;
@@ -360,7 +405,6 @@ var Assistant2=Function.extend(Participant, function () {
 		_['public'].Complete=null;
 		_['public'].Plan=null;
 		_['public'].Retrial=null;
-		_['public'].Generations=0;
 	});
 
 	var Retry=Function.extend(Object, function () {
