@@ -71,8 +71,8 @@ var Assistant2=Function.extend(Participant, function () {
 			request=await $this.BuildRequest(turn);
 		}
 		catch (error) {
-			Diagnostics.Capture.Record('error', ['Assistant2 request preparation failed:', error
-				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot()]);
+			console.error('Assistant2 request preparation failed:', error
+				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot());
 			throw error;
 		}
 		if (true===turn.Signal?.aborted) {
@@ -86,7 +86,7 @@ var Assistant2=Function.extend(Participant, function () {
 			generationOptions=JSON.parse(JSON.stringify(request.Options));
 		}
 		catch (error) {
-			Diagnostics.Capture.Record('error', ['Assistant2 text options failed:', error, 'Options:', request.Options]);
+			console.error('Assistant2 text options failed:', error, 'Options:', request.Options);
 			throw error;
 		}
 		let raw;
@@ -94,9 +94,9 @@ var Assistant2=Function.extend(Participant, function () {
 			raw=(await Flow.generate.text(request.Prompt, generationOptions))?.text;
 		}
 		catch (error) {
-			Diagnostics.Capture.Record('error', ['Assistant2 text generation failed:', error
+			console.error('Assistant2 text generation failed:', error
 				, 'Prompt:', request.Prompt, 'Options:', request.Options
-				, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot()]);
+				, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot());
 			throw error;
 		}
 		if (true===turn.Signal?.aborted) {
@@ -121,22 +121,22 @@ var Assistant2=Function.extend(Participant, function () {
 		`;
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
-		Diagnostics.Capture.Record('debug', ['Assistant2 ctx:', 'Context:', context
+		console.debug('Assistant2 ctx:', 'Context:', context
 			, 'Attachment:', context.Attachment, 'Signal:', context.Signal
 			, 'Budget:', context.Budget, 'Plan:', turn.Plan, 'Memo:', context.Memo.Snapshot()
 			, 'Archive count:', context.Archive.Count
-			, 'Methods:', ['Plan', 'Next', 'Invoke', 'Say', 'Log', 'Memo.Snapshot'
-				, 'Memo.Directive.Get/Set', 'Memo.LongTerm.Learn/Forget/Done/HasDone/DeadEnd/PruneDeadEnds'
-				, 'Memo.Hot.Set/Remove', 'Memo.Context.Select', 'Archive.Count/Get/Range/Search'
-				, 'Control.SetRetriesLeft']]);
+			, 'Context members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context))
+			, 'Memo members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Memo))
+			, 'Archive members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Archive))
+			, 'Control members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Control)));
 		try {
 			let execution=await $this.m_runScript(script, context);
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
 			if (false===execution.success) {
-				Diagnostics.Capture.Record('error', ['Assistant2 script failed:', execution
-					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs]);
+				console.error('Assistant2 script failed:', execution
+					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs);
 				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
 			}
 			let returned=await execution.result;
