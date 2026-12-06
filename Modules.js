@@ -25,6 +25,7 @@ var Modules=Function.extend(Object, function () {
 		let $this=_(this);
 		if (null==$this.m_startup) {
 			$this.m_startup=(async () => {
+				await $this.Load('ExecuteScript', Bundle.SourceUrl('extensions/ExecuteScript.js'));
 				await $this.Load('DrawRectangle', Bundle.SourceUrl('extensions/DrawRectangle.js'));
 				await $this.Load('Upscale', Bundle.SourceUrl('extensions/Upscale.js'));
 			})().catch((error) => {

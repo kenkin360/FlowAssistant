@@ -90,17 +90,35 @@ var Assistant2=Function.extend(Participant, function () {
 		}
 		console.log('Assistant2 response:', raw);
 		let code=Assistant2.StripCodeFence(raw);
+		let script=`
+			let ctx=Object.create(args.context);
+			ctx.plan=(...values) => args.context.plan(...values);
+			ctx.next=(...values) => args.context.next(...values);
+			ctx.invoke=(...values) => {
+				let invoked=Promise.resolve(args.context.invoke(...values));
+				invoked.catch((error) => args.context.log(error?.message??String(error)));
+				return invoked;
+			};
+			ctx.say=(...values) => args.context.say(...values);
+			ctx.log=(...values) => args.context.log(...values);
+			return (async function (ctx) {
+			${code}
+			}).call(this, ctx);
+		`;
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
 		try {
-			let execution=await $this.m_runScript(code, context);
+			let execution=await $this.m_runScript(script, context);
 			if (true===turn.Signal?.aborted) {
 				return null;
 			}
 			if (false===execution.success) {
 				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
 			}
-			let returned=execution.result;
+			let returned=await execution.result;
+			if (true===turn.Signal?.aborted) {
+				return null;
+			}
 			if (null===turn.Plan) {
 				return $this.Retry(turn, code, 'Call ctx.plan before returning.', logs);
 			}
@@ -146,8 +164,8 @@ var Assistant2=Function.extend(Participant, function () {
 		if (true===turn.Signal?.aborted) {
 			return null;
 		}
-		turn.Complete?.(new Response(summary), $this.m_memo.GetLastResult());
-		return $this.m_memo.GetLastResult();
+		turn.Complete?.(new Response(summary), null);
+		return null;
 	};
 
 	_['protected'].BuildRequest=async function (turn) {
@@ -210,8 +228,7 @@ var Assistant2=Function.extend(Participant, function () {
 	};
 
 	_['protected'].ExplainFailure=function (turn) {
-		let error=String(turn.Retrial.Error??'').slice(0, 200);
-		return 0===error.length?'Unable to complete the request.':`Unable to complete the request: ${error}`;
+		return 'Unable to complete the request. See Debug for the error details.';
 	};
 
 	Assistant2.StripCodeFence=function (value) {

@@ -40,7 +40,6 @@ var Bundle=Function.extend(Function, function () {
 
 	Bundle.Config=[
 		['Workspace', Bundle.SourceUrl('views/Workspace.js')]
-		, ['ExecuteScript', Bundle.SourceUrl('extensions/ExecuteScript.js')]
 		, ['ViewBase', Bundle.SourceUrl('views/ViewBase.js')]
 		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 		, ['Conversation', Bundle.SourceUrl('Conversation.js')]
