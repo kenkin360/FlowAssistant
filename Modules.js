@@ -6,6 +6,7 @@ var Modules=Function.extend(Object, function () {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_services=new Map();
+		$this.m_resources=new Map();
 		$this.m_versions=[];
 		$this.m_startup=null;
 		$this.m_services.set('Modules', this);
@@ -86,11 +87,12 @@ var Modules=Function.extend(Object, function () {
 
 	_['protected'].Unload=function (name) {
 		let value=_(this).m_services.get(name);
-		let resource=Resource.Module.Default.GetInstance(name);
+		let resource=_(this).m_resources.get(name);
 		if (undefined!==value?.Dispose) {
 			value.Dispose();
 		}
 		_(this).m_services.delete(name);
+		_(this).m_resources.delete(name);
 		if (undefined!==resource) {
 			Resource.Module.Default.Remove(resource);
 		}
@@ -98,7 +100,9 @@ var Modules=Function.extend(Object, function () {
 	};
 
 	_['protected'].Load=async function (name, url, readyMember) {
-		let value=await new Resource.Module(name, url, readyMember);
+		let resource=new Resource.Module(name, url, readyMember);
+		let value=await resource;
+		_(this).m_resources.set(name, resource);
 		_(this).m_services.set(name, value);
 		return value;
 	};
@@ -118,7 +122,7 @@ var Modules=Function.extend(Object, function () {
 		if (name==='Resource') {
 			return 'Resource is loaded by the application and cannot be replaced at runtime.';
 		}
-		let existing=Resource.Module.Default.GetInstance(name);
+		let existing=_(this).m_resources.get(name);
 		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
 			return `Type was not loaded by Resource: ${name}`;
 		}
@@ -185,6 +189,7 @@ var Modules=Function.extend(Object, function () {
 	};
 
 	_['protected'].m_services=null;
+	_['protected'].m_resources=null;
 	_['protected'].m_versions=null;
 	_['protected'].m_startup=null;
 });
