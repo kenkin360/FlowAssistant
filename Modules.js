@@ -18,16 +18,40 @@ var Modules=Function.extend(Object, function () {
 		_(this).m_services.set(name, value);
 	};
 
+	_['public'].Get=function (name) {
+		return _(this).m_services.get(name);
+	};
+
 	_['public'].GetStartup=function () {
 		return _(this).m_startup;
 	};
 
 	_['public'].LoadBundle=async function (hostUrl, onProgress) {
 		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:1, Total:0, Value:null, Error:null});
-		let bundle=await this.Load('Bundle', Modules.BundleUrl);
+		await this.Install({name:'Bundle', source:Modules.BundleUrl});
+		let bundle=this.Get('Bundle');
 		let total=bundle.Config.length+2;
 		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:2, Total:total, Value:bundle, Error:null});
-		let loaded=await this.LoadKnown(bundle.Config, (progress) => onProgress?.({...progress, Completed:progress.Completed+2, Total:total}));
+		let loaded={};
+		let completed=2;
+		for (let i=bundle.Config.length; i-->0; ) {
+			let [name, url, readyMember]=bundle.Config[i];
+			let progress={Key:name, File:url.split(/[?#]/)[0].split('/').pop(), Completed:completed, Total:total, Value:null, Error:null};
+			onProgress?.(progress);
+			try {
+				await this.Install({name:name, source:url, readyMember:readyMember});
+				loaded[name]=this.Get(name);
+				completed++;
+				onProgress?.({...progress, Completed:completed, Value:loaded[name]});
+			}
+			catch (error) {
+				onProgress?.({...progress, Error:error});
+				if (typeof ThrowHelper==='undefined') {
+					throw error;
+				}
+				ThrowHelper.Throw(error);
+			}
+		}
 		try {
 			let sources=await loaded.SourceHelper.Parse(hostUrl);
 			for (let [name, source] of sources) {
@@ -45,38 +69,13 @@ var Modules=Function.extend(Object, function () {
 		return loaded;
 	};
 
-	_['public'].LoadKnown=async function (entries, onProgress) {
-		let loaded={};
-		let total=entries.length;
-		let completed=0;
-		for (let i=total; i-->0; ) {
-			let [name, url, readyMember]=entries[i];
-			let progress={Key: name, File: url.split(/[?#]/)[0].split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
-			onProgress?.(progress);
-			try {
-				let value=await this.Load(name, url, readyMember);
-				loaded[name]=value;
-				completed++;
-				onProgress?.({...progress, Completed: completed, Value: value});
-			}
-			catch (error) {
-				onProgress?.({...progress, Error: error});
-				if (typeof ThrowHelper==='undefined') {
-					throw error;
-				}
-				ThrowHelper.Throw(error);
-			}
-		}
-		return loaded;
-	};
-
 	_['public'].Initialize=function () {
 		let $this=_(this);
 		if (null==$this.m_startup) {
 			$this.m_startup=(async () => {
-				await $this.Load('ExecuteScript', Bundle.SourceUrl('extensions/ExecuteScript.js'));
-				await $this.Load('DrawRectangle', Bundle.SourceUrl('extensions/DrawRectangle.js'));
-				await $this.Load('Upscale', Bundle.SourceUrl('extensions/Upscale.js'));
+				await $this.Install({name:'ExecuteScript', source:Bundle.SourceUrl('extensions/ExecuteScript.js')});
+				await $this.Install({name:'DrawRectangle', source:Bundle.SourceUrl('extensions/DrawRectangle.js')});
+				await $this.Install({name:'Upscale', source:Bundle.SourceUrl('extensions/Upscale.js')});
 			})().catch((error) => {
 				$this.m_startup=null;
 				ThrowHelper.Throw(error);
@@ -98,7 +97,7 @@ var Modules=Function.extend(Object, function () {
 		globalThis[name]=undefined;
 	};
 
-	_['public'].Load=async function (name, url, readyMember) {
+	_['protected'].Load=async function (name, url, readyMember) {
 		let value=await new Resource.Module(name, url, readyMember);
 		_(this).m_services.set(name, value);
 		return value;

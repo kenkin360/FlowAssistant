@@ -191,8 +191,8 @@ var Workspace=Function.extend(ViewBase, function () {
 		Workspace.Loaded=[];
 		for (let name of Workspace.Views) {
 			try {
-				let type=await modules.Load(name, Bundle.SourceUrl(`views/${name}.js`));
-				Workspace.Loaded.push(type);
+				await modules.Install({name:name, source:Bundle.SourceUrl(`views/${name}.js`)});
+				Workspace.Loaded.push(modules.Get(name));
 			}
 			catch (error) {
 				ThrowHelper.Report(error, `UI module failed to load: ${name}`);
