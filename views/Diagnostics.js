@@ -46,16 +46,21 @@ var Diagnostics=Function.extend(React.Component, function () {
 		_(this).m_unsubscribe?.();
 	};
 
+	_['public'].CopyEntry=function (entry) {
+		let contents=`[${entry[0]}] ${entry[1].toUpperCase()}\n${entry[2].map((field) => `${field[0]}: ${field[1]}`).join('\n')}`;
+		return navigator.clipboard.writeText(contents).catch((error) => ThrowHelper.Report(error, 'Debug copy failed:'));
+	};
+
 	_['public'].render=function () {
 		if (false===this.state.Opened) {
 			return null;
 		}
 		let $this=_(this);
 		return React.createElement('div', {className: 'ca-window', 'data-role': 'debug-window', style: {pointerEvents: 'auto'}}
-			, React.createElement('style', null, '.ca-diagnostics-host .ca-window>div{display:flex;flex-direction:column;overflow:hidden;border:1px solid #263248;border-radius:11px;background:#090e19;box-shadow:0 20px 60px #0009}.ca-diagnostics-host .ca-window>div>div:nth-child(2){flex:1;min-height:0;min-width:0;overflow:hidden}.ca-diagnostics-host .ca-window [data-modal-header]{height:32px;min-height:32px;display:flex;align-items:center;justify-content:space-between;background:#101828;border-bottom:1px solid #263248;cursor:move;user-select:none}.ca-diagnostics-host .ca-window [data-modal-header] button{height:100%;padding:0 12px;border:0;border-radius:0;background:transparent;color:#dbe4f4}')
+			, React.createElement('style', null, '.ca-diagnostics-host .ca-window>div{display:flex;flex-direction:column;overflow:hidden;border:1px solid #263248;border-radius:11px;background:#090e19;box-shadow:0 20px 60px #0009}.ca-diagnostics-host .ca-window>div>div:nth-child(2){flex:1;min-height:0;min-width:0;overflow:hidden}.ca-diagnostics-host .ca-window [data-modal-header]{height:32px;min-height:32px;display:flex;align-items:center;justify-content:space-between;background:#101828;border-bottom:1px solid #263248;cursor:move;user-select:none}.ca-diagnostics-host .ca-window [data-modal-header] button{height:100%;padding:0 12px;border:0;border-radius:0;background:transparent;color:#dbe4f4}.ca-diagnostics-host .ca-debug-entry{width:100%;margin:0 0 12px;border:1px solid #35445b;border-collapse:collapse;table-layout:fixed;font:12px/1.5 monospace}.ca-diagnostics-host .ca-debug-entry th,.ca-diagnostics-host .ca-debug-entry td{border:1px solid #263248;padding:6px 8px;text-align:left;vertical-align:top}.ca-diagnostics-host .ca-debug-entry thead{background:#17243a}.ca-diagnostics-host .ca-debug-entry .ca-debug-key{width:120px;color:#9ba8bc;overflow-wrap:anywhere}.ca-diagnostics-host .ca-debug-entry pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.ca-diagnostics-host .ca-debug-entry button{padding:3px 8px}')
 			, React.createElement(Modal, {
 				title: 'Debug'
-				, defaultSize: {width: Math.min(700, window.innerWidth), height: Math.min(450, window.innerHeight)}
+				, defaultSize: {width: Math.min(900, window.innerWidth), height: Math.min(600, window.innerHeight)}
 				, getContentMinimumSize: () => ({width: 300, height: 200})
 				, allowContentWheel: true
 				, zIndex: 60
@@ -65,9 +70,16 @@ var Diagnostics=Function.extend(React.Component, function () {
 					$this.m_output=element;
 				}
 				, style: {height: '100%', overflow: 'auto', padding: 12, background: '#090e19', color: '#e5e7eb'}
-			}, React.createElement('pre', {
-				style: {margin: 0, font: '12px/1.5 monospace', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text'}
-			}, Diagnostics.Capture.GetEntries().join('\n\n')))));
+			}, ...Diagnostics.Capture.GetEntries().map((entry, index) => React.createElement('table', {
+				key:index, className:'ca-debug-entry'
+			}, React.createElement('thead', null, React.createElement('tr', null
+				, React.createElement('th', {colSpan:2}, `${entry[0]}  ${entry[1].toUpperCase()}`)
+				, React.createElement('th', {style:{width:80}}, React.createElement('button', {
+					type:'button', onClick:() => this.CopyEntry(entry)
+				}, 'Copy'))))
+				, React.createElement('tbody', null, ...entry[2].map((field, position) => React.createElement('tr', {key:position}
+					, React.createElement('th', {className:'ca-debug-key'}, field[0])
+					, React.createElement('td', {colSpan:2}, React.createElement('pre', null, field[1]))))))))));
 	};
 
 	_['protected'].m_unsubscribe=null;
@@ -114,13 +126,37 @@ var Diagnostics=Function.extend(React.Component, function () {
 
 		_['public'].Record=function (level, args, uncaught) {
 			let $this=_(this);
-			$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${args.map((value) => this.Format(value)).join(' ')}`);
+			let fields=[];
+			for (let index=0; index<args.length; index++) {
+				let value=args[index];
+				if (index===0) {
+					fields.push(['Message', this.Format(value)]);
+				}
+				else if (Object.prototype.toString.call(value)==='[object String]') {
+					if (true===value.endsWith(':')) {
+						if (index+1<args.length) {
+							fields.push([value.slice(0, -1), this.Format(args[index+1])]);
+							index+=1;
+						}
+						else {
+							fields.push([`Argument ${index+1}`, this.Format(value)]);
+						}
+					}
+					else {
+						fields.push([`Argument ${index+1}`, this.Format(value)]);
+					}
+				}
+				else {
+					fields.push([`Argument ${index+1}`, this.Format(value)]);
+				}
+			}
+			$this.m_entries.push([new Date().toLocaleTimeString(), level, fields]);
 			for (let listener of $this.m_listeners) {
 				try {
 					listener(true===uncaught);
 				}
 				catch (error) {
-					$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ERROR ${this.Format(error)}`);
+					$this.m_entries.push([new Date().toLocaleTimeString(), 'error', [['Error', this.Format(error)]]]);
 				}
 			}
 		};
@@ -128,9 +164,33 @@ var Diagnostics=Function.extend(React.Component, function () {
 		_['public'].Format=function (value) {
 			try {
 				if (undefined!==value?.stack) {
-					return value.stack;
+				return String(value.stack);
 				}
-				return JSON.stringify(value)??String(value);
+			if (undefined===value) {
+				return 'undefined';
+			}
+			if (null===value) {
+				return 'null';
+			}
+			if (Object.prototype.toString.call(value)==='[object String]') {
+				return String(value);
+			}
+			let seen=new WeakSet();
+			return JSON.stringify(value, (key, item) => {
+				if (key==='base64') {
+					return `[base64: ${String(item).length} characters]`;
+				}
+				if (item instanceof Blob) {
+					return `[Blob: ${item.type}, ${item.size} bytes]`;
+				}
+				if (item instanceof Object) {
+					if (true===seen.has(item)) {
+						return '[Circular]';
+					}
+					seen.add(item);
+				}
+				return item;
+			}, 2)??String(value);
 			}
 			catch (error) {
 				return '[Unable to format debug value]';

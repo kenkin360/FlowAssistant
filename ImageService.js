@@ -9,30 +9,6 @@ var ImageService=Function.extend(Object, function () {
 
 	ImageService.ModelDisplayName='🍌 Nano Banana 2.1';
 
-	_['public'].GetRequestImages=async function (attachment) {
-		if (false===(attachment instanceof Media.Image)) {
-			return [];
-		}
-		return [new MediaInput(await attachment.ToBase64(), attachment.MimeType)];
-	};
-
-	_['public'].GetRequestOptions=async function (attachment) {
-		if (false===(attachment instanceof Media)) {
-			return null;
-		}
-		let options=new RequestOptions(attachment);
-		if (null==attachment.Data) {
-			return options;
-		}
-		if (attachment instanceof Media.Image) {
-			options.images=await this.GetRequestImages(attachment);
-		}
-		else if (attachment instanceof Media.Video) {
-			options.videos=[new MediaInput(await attachment.ToBase64(), attachment.MimeType)];
-		}
-		return options;
-	};
-
 	_['public'].GetAttachment=function (value) {
 		if ((value instanceof Media.Image)||(value instanceof Media.Video)) {
 			return value;
@@ -225,33 +201,5 @@ var ImageService=Function.extend(Object, function () {
 	};
 
 	_['protected'].m_readDimensions=null;
-
-	var RequestOptions=Function.extend(Object, function () {
-		var _=this(RequestOptions);
-		RequestOptions=_[RequestOptions];
-
-		function RequestOptions(media) {
-			_['base'].apply(this, arguments);
-			this.media=media;
-		}
-
-		_['public'].media=null;
-		_['public'].images=undefined;
-		_['public'].videos=undefined;
-	});
-
-	var MediaInput=Function.extend(Object, function () {
-		var _=this(MediaInput);
-		MediaInput=_[MediaInput];
-
-		function MediaInput(base64, mimeType) {
-			_['base'].apply(this, arguments);
-			this.base64=base64;
-			this.mimeType=mimeType;
-		}
-
-		_['public'].base64='';
-		_['public'].mimeType='';
-	});
 });
 

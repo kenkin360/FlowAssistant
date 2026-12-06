@@ -2,11 +2,11 @@ var Assistant=Function.extend(Participant, function () {
 	var _=this(Assistant);
 	Assistant=_[Assistant];
 
-	function Assistant(execute, requestOptions, attachment) {
+	function Assistant(execute, getMedia, attachment) {
 		_['base'].call(this, 'assistant');
 		let $this=_(this);
 		$this.m_execute=execute;
-		$this.m_requestOptions=requestOptions;
+		$this.m_getMedia=getMedia;
 		$this.m_attachment=attachment;
 	}
 
@@ -128,7 +128,17 @@ ${data.Message.Text}
 ${attachment}
 `;
 		let options={systemInstruction:this.GetInstruction()};
-		Object.assign(options, await _(this).m_requestOptions(data.Message.Attachment));
+		let media=data.Message.Attachment instanceof Media?data.Message.Attachment:_(this).m_getMedia();
+		if (media instanceof Media) {
+			if (null!=media.Data) {
+				if (media instanceof Media.Image) {
+					options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+				else if (media instanceof Media.Video) {
+					options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+			}
+		}
 		return new Assistant.Request(prompt, options);
 	};
 
@@ -177,7 +187,7 @@ ${entry.Result}
 	};
 
 	_['protected'].m_execute=null;
-	_['protected'].m_requestOptions=null;
+	_['protected'].m_getMedia=null;
 	_['protected'].m_attachment=null;
 
 	var Request=Function.extend(Object, function () {
@@ -192,6 +202,20 @@ ${entry.Result}
 
 		_['public'].Prompt='';
 		_['public'].Options=null;
+	});
+
+	var MediaInput=Function.extend(Object, function () {
+		var _=this(MediaInput);
+		MediaInput=_[MediaInput];
+
+		function MediaInput(base64, mimeType) {
+			_['base'].apply(this, arguments);
+			this.base64=base64;
+			this.mimeType=mimeType;
+		}
+
+		_['public'].base64='';
+		_['public'].mimeType='';
 	});
 
 	var Response=Function.extend(Object, function () {
