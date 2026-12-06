@@ -9,8 +9,17 @@ var Assistant2=Function.extend(Participant, function () {
 		$this.m_requestOptions=requestOptions;
 		$this.m_attachment=attachment;
 		$this.m_runScript=runScript;
-		$this.m_memo=new CognitiveMemo(bootstrapDirective??'');
+		$this.m_memo=new CognitiveMemo(bootstrapDirective??Assistant2.DefaultBootstrapDirective());
 	}
+
+	Assistant2.DefaultBootstrapDirective=function () {
+		return `
+我可直接使用已載入類型的名稱；globalThis 指向載入這些類型的外層環境。
+我知道已載入的功能直接呼叫；未載入的功能才按需安裝，而不需要重複呼叫 Modules.Install 載入原始碼相同的模組，例如專案的 extensions 已預先備有 DrawRectangle、Upscale、ExecuteScript 等功能，若還未安裝我會在第一次需要用到時安裝。
+若要透過 Modules 呼叫該類型，公開靜態 Run(args)。
+需要還原上一個模組安裝版本時，我會使用 Modules.Rollback。
+`;
+	};
 
 	_['public'].Process=function (message, messages, turn, reply) {
 		let context=new ContextRecord('conversation', message, messages);
