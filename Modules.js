@@ -21,6 +21,31 @@ var Modules=Function.extend(Object, function () {
 		return _(this).m_startup;
 	};
 
+	_['public'].LoadKnown=async function (entries, onProgress) {
+		let loaded={};
+		let total=entries.length;
+		let completed=0;
+		for (let i=total; i-->0; ) {
+			let [name, url, readyMember]=entries[i];
+			let progress={Key: name, File: url.split(/[?#]/)[0].split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
+			onProgress?.(progress);
+			try {
+				let value=await this.Load(name, url, readyMember);
+				loaded[name]=value;
+				completed++;
+				onProgress?.({...progress, Completed: completed, Value: value});
+			}
+			catch (error) {
+				onProgress?.({...progress, Error: error});
+				if (typeof ThrowHelper==='undefined') {
+					throw error;
+				}
+				ThrowHelper.Throw(error);
+			}
+		}
+		return loaded;
+	};
+
 	_['public'].Initialize=function () {
 		let $this=_(this);
 		if (null==$this.m_startup) {
@@ -50,7 +75,7 @@ var Modules=Function.extend(Object, function () {
 		globalThis[name]=undefined;
 	};
 
-	_['protected'].Load=async function (name, url, readyMember) {
+	_['public'].Load=async function (name, url, readyMember) {
 		let value=await new Resource.Module(name, url, readyMember);
 		_(this).m_services.set(name, value);
 		return value;

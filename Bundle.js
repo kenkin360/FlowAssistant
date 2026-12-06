@@ -1,5 +1,4 @@
 import './Function.extend.js';
-import { Resource } from './Resource.js';
 
 var Bundle=Function.extend(Function, function () {
 	var _=this(Bundle);
@@ -8,31 +7,6 @@ var Bundle=Function.extend(Function, function () {
 	function Bundle() {
 		_['base'].apply(this, arguments);
 	}
-
-	Bundle.Load=async function (onProgress) {
-		let loaded={};
-		let total=Bundle.Config.length;
-		let completed=0;
-		for (let i=total; i-->0; ) {
-			let [key, url, readyMember]=Bundle.Config[i];
-			let progress={Key: key, File: url.split(/[?#]/)[0].split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
-			onProgress?.(progress);
-			try {
-				let value=await new Resource.Module(key, url, readyMember);
-				loaded[key]=value;
-				completed++;
-				onProgress?.({...progress, Completed: completed, Value: value});
-			}
-			catch (error) {
-				onProgress?.({...progress, Error: error});
-				if (typeof ThrowHelper==='undefined') {
-					throw error;
-				}
-				ThrowHelper.Throw(error);
-			}
-		}
-		return loaded;
-	};
 
 	Bundle.SourceUrl=function (path) {
 		return `https://esm.sh/gh/kenkin360/FlowAssistant/${path}?raw`;

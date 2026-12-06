@@ -21,7 +21,7 @@ var Workspace=Function.extend(ViewBase, function () {
 			return new Dimensions(source.naturalWidth, source.naturalHeight);
 		});
 		this.VideoService=new VideoService();
-		this.Modules=new Modules((name) => document.getElementById(`${name}-loader`)?.remove());
+		this.Modules=props.Modules;
 		this.Modules.Register('Conversation', this.Conversation);
 		this.Modules.Register('ImageService', this.ImageService);
 		this.Modules.Register('VideoService', this.VideoService);
@@ -180,11 +180,11 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_listeners.clear();
 	};
 
-	Workspace.Load=async function () {
+	Workspace.Load=async function (modules) {
 		Workspace.Loaded=[];
 		for (let name of Workspace.Views) {
 			try {
-				let type=await new Resource.Module(name, Bundle.SourceUrl(`views/${name}.js`));
+				let type=await modules.Load(name, Bundle.SourceUrl(`views/${name}.js`));
 				Workspace.Loaded.push(type);
 			}
 			catch (error) {
