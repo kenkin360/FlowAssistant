@@ -9,6 +9,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		$this.m_lastNode=null;
 		$this.m_lastConsulting=null;
 		$this.m_lastLocale=null;
+		$this.m_urls=new Map();
 	}
 
 	Dialogue.Name='Dialogue';
@@ -53,6 +54,26 @@ var Dialogue=Function.extend(ViewBase, function () {
 			input.value='';
 		}
 		return value;
+	};
+
+	_['public'].GetUrl=function (media) {
+		if (null==media?.Data) {
+			return null;
+		}
+		let $this=_(this);
+		if (false===$this.m_urls.has(media)) {
+			$this.m_urls.set(media, URL.createObjectURL(media.Data));
+		}
+		return $this.m_urls.get(media);
+	};
+
+	'@@override'
+	_['public'].Dispose=function () {
+		let $this=_(this);
+		for (let url of $this.m_urls.values()) {
+			URL.revokeObjectURL(url);
+		}
+		$this.m_urls.clear();
 	};
 
 	_['public'].Submit=function (workspace) {
@@ -151,7 +172,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			copy.textContent=text('copy');
 			header.appendChild(copy);
 			item.appendChild(header);
-			let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?workspace.GetUrl(message.Attachment):null;
+		let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?this.GetUrl(message.Attachment):null;
 			if (source!==null) {
 				let preview=document.createElement(message.Attachment instanceof Media.Video?'video':'img');
 				if (message.Attachment instanceof Media.Video) {
@@ -186,6 +207,13 @@ var Dialogue=Function.extend(ViewBase, function () {
 			items.push(thinking);
 		}
 		list.replaceChildren(...items);
+		let used=new Set(messages.map((message) => message.Attachment));
+		for (let [media, url] of $this.m_urls) {
+			if (false===used.has(media)) {
+				URL.revokeObjectURL(url);
+				$this.m_urls.delete(media);
+			}
+		}
 		$this.m_lastMessages=messages;
 		$this.m_lastNode=list;
 		$this.m_lastConsulting=consulting;
@@ -200,4 +228,5 @@ var Dialogue=Function.extend(ViewBase, function () {
 	_['protected'].m_lastNode=null;
 	_['protected'].m_lastConsulting=null;
 	_['protected'].m_lastLocale=null;
+	_['protected'].m_urls=null;
 });
