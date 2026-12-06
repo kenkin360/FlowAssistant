@@ -86,7 +86,7 @@ var Modules=Function.extend(Object, function () {
 
 	_['protected'].Unload=function (name) {
 		let value=_(this).m_services.get(name);
-		let resource=Resource.Module.Default.GetInstance(name);
+		let resource=undefined===value?undefined:Resource.Module.Default.GetInstances().filter((entry) => entry.GetName()===name).findLast((entry) => entry.GetValue()===value);
 		if (undefined!==value?.Dispose) {
 			value.Dispose();
 		}
@@ -118,7 +118,8 @@ var Modules=Function.extend(Object, function () {
 		if (name==='Resource') {
 			return 'Resource is loaded by the application and cannot be replaced at runtime.';
 		}
-		let existing=Resource.Module.Default.GetInstance(name);
+		let current=_(this).m_services.get(name);
+		let existing=undefined===current?undefined:Resource.Module.Default.GetInstances().filter((entry) => entry.GetName()===name).findLast((entry) => entry.GetValue()===current);
 		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
 			return `Type was not loaded by Resource: ${name}`;
 		}

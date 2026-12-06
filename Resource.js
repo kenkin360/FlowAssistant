@@ -124,16 +124,12 @@ var Resource=Function.extend(Promise, function () {
 			}
 		};
 
-		_['public'].GetInstances=function (name) {
-			return _(this).m_instances.filter((entry) => entry.GetName()===name);
+		_['public'].GetInstances=function () {
+			return _(this).m_instances.slice();
 		};
 
 		_['public'].GetInstance=function (name) {
-			let value=globalThis[name];
-			if (undefined===value) {
-				return undefined;
-			}
-			return this.GetInstances(name).findLast((entry) => entry.GetValue()===value);
+			return _(this).m_instances.findLast((entry) => entry.GetName()===name);
 		};
 
 		_['public'].AddSource=function (name, source) {
@@ -142,7 +138,7 @@ var Resource=Function.extend(Promise, function () {
 
 		_['public'].Remove=function (resource) {
 			if (false===(resource instanceof Module)) {
-				resource=this.GetInstance(resource)??this.GetInstances(resource).at(-1);
+				resource=this.GetInstance(resource);
 			}
 			let instances=_(this).m_instances;
 			let index=instances.indexOf(resource);
@@ -151,12 +147,8 @@ var Resource=Function.extend(Promise, function () {
 			}
 		};
 
-		_['public'].List=function () {
-			return _(this).m_instances.map((entry) => entry.GetName());
-		};
-
 		_['public'].Read=async function (name) {
-			let resource=name instanceof Module?name:this.GetInstance(name)??this.GetInstances(name).at(-1);
+			let resource=name instanceof Module?name:this.GetInstance(name);
 			if (undefined===resource) {
 				throw new Error('Module source not found: '+name);
 			}
