@@ -12,6 +12,7 @@ var App=Function.extend(React.Component, function () {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_renderer=null;
+		$this.m_modules=null;
 		$this.m_diagnostics=null;
 		$this.m_diagnosticsReady=false;
 		$this.m_error=null;
@@ -78,14 +79,21 @@ var App=Function.extend(React.Component, function () {
 		try {
 			$this.m_loading=true;
 			$this.m_error=null;
-			$this.m_progress={File: '', Completed: 0, Total: Bundle.Config.length};
+			let total=Bundle.Config.length;
+			let [name, url, readyMember]=Bundle.Config.find((entry) => entry[0]==='Modules');
+			$this.m_progress={File: url.split(/[?#]/)[0].split('/').pop(), Completed: 0, Total: total};
 			component.forceUpdate();
-			Bundle.Load((progress) => {
-				$this.m_progress=progress;
-				if ((progress.Key==='Modal')&&(null!=progress.Value)) {
-					$this.m_diagnosticsReady=true;
-				}
+			new Resource.Module(name, url, readyMember).then((type) => {
+				$this.m_modules=new type((name) => document.getElementById(`${name}-loader`)?.remove());
+				$this.m_progress={File: url.split(/[?#]/)[0].split('/').pop(), Completed: 1, Total: total};
 				component.forceUpdate();
+				return $this.m_modules.LoadKnown(Bundle.Config.filter((entry) => entry[0]!=='Modules'), (progress) => {
+					$this.m_progress={...progress, Completed: progress.Completed+1, Total: total};
+					if ((progress.Key==='Modal')&&(null!=progress.Value)) {
+						$this.m_diagnosticsReady=true;
+					}
+					component.forceUpdate();
+				});
 			}).then(async (loaded) => {
 				try {
 					let locale=navigator.language??'en';
@@ -108,7 +116,7 @@ var App=Function.extend(React.Component, function () {
 				catch (error) {
 					ThrowHelper.Report(error, 'Unable to read compiled source:');
 				}
-				await loaded.Workspace.Load();
+				await loaded.Workspace.Load($this.m_modules);
 				$this.m_loading=false;
 				$this.m_renderer=loaded.Workspace;
 				component.forceUpdate();
@@ -123,7 +131,7 @@ var App=Function.extend(React.Component, function () {
 		let $this=_(this);
 		let content;
 		if (null!=$this.m_renderer) {
-			content=React.createElement($this.m_renderer, {...this.props, Diagnostics:$this.m_diagnostics});
+			content=React.createElement($this.m_renderer, {...this.props, Diagnostics:$this.m_diagnostics, Modules:$this.m_modules});
 		}
 		else {
 			let progress=$this.m_progress;
@@ -143,6 +151,7 @@ var App=Function.extend(React.Component, function () {
 	};
 
 	_['protected'].m_renderer=null;
+	_['protected'].m_modules=null;
 	_['protected'].m_diagnostics=null;
 	_['protected'].m_diagnosticsReady=false;
 	_['protected'].m_error=null;
