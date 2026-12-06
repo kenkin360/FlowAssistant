@@ -30,7 +30,10 @@ var Workspace=Function.extend(ViewBase, function () {
 			, (attachment) => this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.MediaWorkspace.GetActiveMedia())
 			, (value) => this.ImageService.GetAttachment(value)
 			, undefined
-			, (code, context) => ExecuteScript.RunAsync({code: code, context: context}));
+			, async (code, context) => {
+				await this.Modules.Initialize();
+				return ExecuteScript.Run({code: code, context: context});
+			});
 		this.Conversation.AddParticipant($this.m_assistant);
 		$this.m_unsubscribe=this.Conversation.Subscribe(() => this.Notify());
 		this.state={Focused:Workspace.Loaded.at(-1)?.Name, Hidden:new Set()};
