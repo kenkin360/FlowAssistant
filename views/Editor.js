@@ -2,10 +2,27 @@ var Editor=Function.extend(ViewBase, function () {
 	var _=this(Editor);
 	Editor=_[Editor];
 
-	function Editor() {
+	function Editor(props) {
 		_['base'].apply(this, arguments);
-		_(this).m_lastHistory=null;
-		_(this).m_lastHistoryNode=null;
+		let $this=_(this);
+		$this.m_lastHistory=null;
+		$this.m_lastHistoryNode=null;
+		$this.m_urls=new Map();
+		$this.m_mediaHistory=[];
+		$this.m_selectedMediaId=null;
+		$this.m_generating=false;
+		this.ImageService=new ImageService(async (image) => {
+			let source=new Image();
+			source.src=`data:${image.mimeType};base64,${image.base64}`;
+			await source.decode();
+			if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
+				ThrowHelper.Throw('Unable to read image dimensions.');
+			}
+			return new Dimensions(source.naturalWidth, source.naturalHeight);
+		});
+		this.VideoService=new VideoService();
+		props.Workspace.Modules.Register('ImageService', this.ImageService);
+		props.Workspace.Modules.Register('VideoService', this.VideoService);
 	}
 
 	Editor.Name='Editor';
@@ -59,12 +76,171 @@ var Editor=Function.extend(ViewBase, function () {
 		}
 	};
 
+	_['public'].GetUrl=function (media) {
+		if (null==media?.Data) {
+			return null;
+		}
+		let $this=_(this);
+		if (false===$this.m_urls.has(media)) {
+			$this.m_urls.set(media, URL.createObjectURL(media.Data));
+		}
+		return $this.m_urls.get(media);
+	};
+
+	_['public'].IsGenerating=function () {
+		return _(this).m_generating;
+	};
+
+	_['public'].GetMediaHistory=function () {
+		return _(this).m_mediaHistory;
+	};
+
+	_['public'].GetActiveMedia=function () {
+		let $this=_(this);
+		return $this.m_mediaHistory.find((item) => item.Id===$this.m_selectedMediaId)??null;
+	};
+
+	_['public'].GetCurrentMedia=function () {
+		return this.GetActiveMedia()??_(this).m_mediaHistory[0]??null;
+	};
+
+	_['public'].SelectMediaVersion=function (id) {
+		let media=this.GetMediaHistory().find((item) => item.Id===id);
+		if (null==media) {
+			return null;
+		}
+		_(this).m_selectedMediaId=media.Id;
+		this.props.Workspace.Notify();
+		return media;
+	};
+
+	_['public'].AddMedia=function (value) {
+		let media=this.ToMedia(value);
+		if (media instanceof Media) {
+			let $this=_(this);
+			if (false===$this.m_mediaHistory.includes(media)) {
+				$this.m_mediaHistory=[media, ...$this.m_mediaHistory];
+			}
+			$this.m_selectedMediaId=media.Id;
+		}
+		this.props.Workspace.Notify();
+		return media;
+	};
+
+	_['public'].GetLegacyMedia=async function (media) {
+		if (null==media) {
+			return null;
+		}
+		return {...media.toJSON(), base64: null!=media.Data?await media.ToBase64():undefined};
+	};
+
+	_['public'].ToMedia=function (value) {
+		if ((null==value)||(value instanceof Media)) {
+			return value;
+		}
+		return this.GetMediaHistory().find((entry) => entry.Id===value.id)??Media.From(value);
+	};
+
+	_['public'].GetRequestOptions=function (attachment) {
+		return this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.GetActiveMedia());
+	};
+
+	_['public'].GetAttachment=function (value) {
+		return this.ImageService.GetAttachment(value);
+	};
+
+	_['public'].SelectMedia=async function () {
+		let media=await this.ImageService.Select();
+		for (let item of media) {
+			this.AddMedia(item);
+		}
+		if (media.length>0) {
+			let conversation=this.props.Workspace.Conversation;
+			conversation.ReportResult(conversation.GetParticipant(), 'Media selected', media.at(-1));
+		}
+		return media;
+	};
+
+	_['public'].CaptureImage=async function () {
+		let image=await this.ImageService.Capture();
+		if (null!=image) {
+			this.AddMedia(image);
+			let conversation=this.props.Workspace.Conversation;
+			conversation.ReportResult(conversation.GetParticipant(), 'Camera image captured', image);
+		}
+		return image;
+	};
+
+	_['public'].GenerateImage=async function (request) {
+		let $this=_(this);
+		if ((true===$this.m_generating)||(0===String(request.Prompt??'').trim().length)) {
+			return null;
+		}
+		$this.m_generating=true;
+		this.props.Workspace.Notify();
+		try {
+			let image=await this.ImageService.Generate(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
+			this.AddMedia(image);
+			let conversation=this.props.Workspace.Conversation;
+			conversation.ReportResult(conversation.GetParticipant(), `Image generation completed: ${request.Prompt}`, image);
+			return image;
+		}
+		finally {
+			$this.m_generating=false;
+			this.props.Workspace.Notify();
+		}
+	};
+
+	_['public'].DownloadMedia=async function () {
+		let selected=this.GetActiveMedia();
+		if (selected instanceof Media.Video) {
+			return this.VideoService.Download(selected);
+		}
+		if (selected instanceof Media.Image) {
+			return this.ImageService.Download(selected);
+		}
+		return null;
+	};
+
+	_['public'].Invoke=async function (name, args, previous) {
+		let selected=this.GetActiveMedia();
+		let image=selected instanceof Media.Image?await this.GetLegacyMedia(selected):null;
+		let current=previous??this.GetCurrentMedia();
+		let media=current instanceof Media?current:this.ImageService.GetAttachment(current);
+		let artifact=media===selected?image:null!=media?await this.GetLegacyMedia(media):current;
+		let input={
+			image
+			, artifact
+		};
+		let value;
+		if (name==='ImageService.Generate') {
+			value=await this.ImageService.Generate(args, selected, this.GetMediaHistory().length+1);
+		}
+		else if (name==='VideoService.Generate') {
+			value=await this.VideoService.Generate(args, selected);
+		}
+		else {
+			value=await this.props.Workspace.Modules.Invoke(name, args, input);
+		}
+		value=await this.ImageService.CompleteInvocation(value, input, name);
+		let attachment=this.ImageService.GetAttachment(value);
+		if (null!=attachment) {
+			this.AddMedia(attachment);
+		}
+		return value;
+	};
+
 	'@@override'
 	_['public'].Dispose=function () {
 		let video=this.Node('video');
 		if (null!=video) {
 			video.pause(); video.removeAttribute('src'); video.load();
 		}
+		let $this=_(this);
+		for (let url of $this.m_urls.values()) {
+			URL.revokeObjectURL(url);
+		}
+		$this.m_urls.clear();
 	};
 
 	'@@override'
@@ -77,10 +253,10 @@ var Editor=Function.extend(ViewBase, function () {
 			this.SetRatio(target.dataset.ratio); return;
 		}
 		let controls=Object.assign(Object.create(null), {
-			select: () => workspace.SelectMedia()
-			, camera: () => workspace.CaptureImage()
-			, download: () => workspace.DownloadMedia()
-			, generate: () => workspace.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), workspace.GetActiveMedia() instanceof Media.Image))
+			select: () => this.SelectMedia()
+			, camera: () => this.CaptureImage()
+			, download: () => this.DownloadMedia()
+			, generate: () => this.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), this.GetActiveMedia() instanceof Media.Image))
 			, 'copy-prompt': () => navigator.clipboard.writeText(this.GetPrompt())
 		});
 		await controls[target.dataset.control]?.();
@@ -96,11 +272,11 @@ var Editor=Function.extend(ViewBase, function () {
 		let video=node('video');
 		let image=picture.GetElement();
 		let movie=video.GetElement();
-		let selected=workspace.GetActiveMedia();
+		let selected=this.GetActiveMedia();
 		let showImage=selected instanceof Media.Image?null!=selected.Data:false;
 		let showVideo=selected instanceof Media.Video?null!=selected.Data:false;
 		if (true===showImage?null!=image:false) {
-			let source=workspace.GetUrl(selected);
+			let source=this.GetUrl(selected);
 			if (image.src!==source) {
 				picture.SetSource(source);
 			}
@@ -110,7 +286,7 @@ var Editor=Function.extend(ViewBase, function () {
 		}
 		picture.Show(showImage);
 		if (true===showVideo?null!=movie:false) {
-			let source=workspace.GetUrl(selected);
+			let source=this.GetUrl(selected);
 			if (movie.src!==source) {
 				movie.src=source;
 			}
@@ -134,14 +310,14 @@ var Editor=Function.extend(ViewBase, function () {
 			dimensions=`${selected.DurationSeconds??'?'} s`;
 		}
 		node('image-ratio').SetText(dimensions);
-		node('generating').SetStyle('display', workspace.IsGenerating()?'flex':'none');
+		node('generating').SetStyle('display', this.IsGenerating()?'flex':'none');
 		node('pending-count').SetText(text('promptDraft'));
 		node('pending-list').SetStyle('display', 'none');
 		if (null==this.Node('ratios')?.querySelector('.ca-selected')) {
 			this.SetRatio('original');
 		}
 		let history=this.Node('history');
-		let mediaHistory=workspace.GetMediaHistory();
+		let mediaHistory=this.GetMediaHistory();
 		let $this=_(this);
 		if (null!=history?((mediaHistory!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
 			history.replaceChildren(...mediaHistory.map((media) => {
@@ -150,13 +326,13 @@ var Editor=Function.extend(ViewBase, function () {
 				button.title=media.Title??'Media';
 				button.onclick=() => {
 					try {
-						workspace.SelectMediaVersion(media.Id);
+						this.SelectMediaVersion(media.Id);
 					}
 					catch (error) {
 						ThrowHelper.Report(error, 'Media selection failed:');
 					}
 				};
-				let source=((media instanceof Media.Image)||(media instanceof Media.Video))?workspace.GetUrl(media):null;
+				let source=((media instanceof Media.Image)||(media instanceof Media.Video))?this.GetUrl(media):null;
 				let thumbnail=source===null?null:document.createElement(media instanceof Media.Video?'video':'img');
 				if (media instanceof Media.Video) {
 					thumbnail.muted=true;
@@ -193,4 +369,11 @@ var Editor=Function.extend(ViewBase, function () {
 
 	_['protected'].m_lastHistory=null;
 	_['protected'].m_lastHistoryNode=null;
+	_['protected'].m_urls=null;
+	_['protected'].m_mediaHistory=null;
+	_['protected'].m_selectedMediaId=null;
+	_['protected'].m_generating=false;
+
+	_['public'].ImageService=null;
+	_['public'].VideoService=null;
 });
