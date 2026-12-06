@@ -181,6 +181,13 @@ var Workspace=Function.extend(ViewBase, function () {
 	};
 
 	Workspace.Load=async function (modules) {
+		try {
+			let locale=navigator.language??'en';
+			await DisplayText.GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
+		}
+		catch (error) {
+			ThrowHelper.Report(error, 'Translation failed:');
+		}
 		Workspace.Loaded=[];
 		for (let name of Workspace.Views) {
 			try {

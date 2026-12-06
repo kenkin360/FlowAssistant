@@ -2,16 +2,17 @@ var Modules=Function.extend(Object, function () {
 	var _=this(Modules);
 	Modules=_[Modules];
 
-	function Modules(removeScript) {
+	function Modules() {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_services=new Map();
 		$this.m_versions=[];
 		$this.m_startup=null;
-		$this.m_removeScript=removeScript;
 		$this.m_services.set('Modules', this);
 		$this.m_services.set('Resource', Resource.Module.Default);
 	}
+
+	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
 
 	_['public'].Register=function (name, value) {
 		_(this).m_services.set(name, value);
@@ -19,6 +20,29 @@ var Modules=Function.extend(Object, function () {
 
 	_['public'].GetStartup=function () {
 		return _(this).m_startup;
+	};
+
+	_['public'].LoadBundle=async function (hostUrl, onProgress) {
+		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:1, Total:0, Value:null, Error:null});
+		let bundle=await this.Load('Bundle', Modules.BundleUrl);
+		let total=bundle.Config.length+2;
+		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:2, Total:total, Value:bundle, Error:null});
+		let loaded=await this.LoadKnown(bundle.Config, (progress) => onProgress?.({...progress, Completed:progress.Completed+2, Total:total}));
+		try {
+			let sources=await loaded.SourceHelper.Parse(hostUrl);
+			for (let [name, source] of sources) {
+				if ((name==='Resource')||(name.split('/').at(-1)==='Resource.js')) {
+					Resource.Module.Default.SetSource(source);
+				}
+				else {
+					Resource.Module.Default.AddSource(name, source);
+				}
+			}
+		}
+		catch (error) {
+			ThrowHelper.Report(error, 'Unable to read compiled source:');
+		}
+		return loaded;
 	};
 
 	_['public'].LoadKnown=async function (entries, onProgress) {
@@ -71,7 +95,6 @@ var Modules=Function.extend(Object, function () {
 		if (undefined!==resource) {
 			Resource.Module.Default.Remove(resource);
 		}
-		_(this).m_removeScript(name);
 		globalThis[name]=undefined;
 	};
 
@@ -124,7 +147,6 @@ var Modules=Function.extend(Object, function () {
 				if (undefined!==previousService?.Dispose) {
 					previousService.Dispose();
 				}
-				_(this).m_removeScript(name);
 			}
 			_(this).m_versions.push([name, previous, previousReadyMember]);
 			return `${name} loaded. Reversible installations: ${_(this).m_versions.length}.`;
@@ -166,5 +188,4 @@ var Modules=Function.extend(Object, function () {
 	_['protected'].m_services=null;
 	_['protected'].m_versions=null;
 	_['protected'].m_startup=null;
-	_['protected'].m_removeScript=null;
 });
