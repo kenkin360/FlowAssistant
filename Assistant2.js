@@ -9,8 +9,17 @@ var Assistant2=Function.extend(Participant, function () {
 		$this.m_requestOptions=requestOptions;
 		$this.m_attachment=attachment;
 		$this.m_runScript=runScript;
-		$this.m_memo=new CognitiveMemo(bootstrapDirective??'');
+		$this.m_memo=new CognitiveMemo(bootstrapDirective??Assistant2.DefaultBootstrapDirective());
 	}
+
+	Assistant2.DefaultBootstrapDirective=function () {
+		return `
+我可直接使用已載入類型的名稱；globalThis 指向載入這些類型的外層環境。
+我知道已載入的功能直接呼叫；未載入的功能才按需安裝，而不需要重複呼叫 Modules.Install 載入原始碼相同的模組，例如專案的 extensions 已預先備有 DrawRectangle、Upscale、ExecuteScript 等功能，若還未安裝我會在第一次需要用到時安裝。
+若要透過 Modules 呼叫該類型，公開靜態 Run(args)。
+需要還原上一個模組安裝版本時，我會使用 Modules.Rollback。
+`;
+	};
 
 	_['public'].Process=function (message, messages, turn, reply) {
 		let context=new ContextRecord('conversation', message, messages);
@@ -39,10 +48,10 @@ var Assistant2=Function.extend(Participant, function () {
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {reply, attachment}。系統預設完成這一次執行。
-我需要未來的我理解執行結果後才能繼續時，以 ctx.plan({steps: [...], reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.next(結果)。我可根據後續取得的結果調整計畫。
-我透過 ctx.invoke(methodName, args, previous) 呼叫功能，透過 ctx.say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。
-我透過 ctx.memo.directive.get() / set(text)、ctx.memo.longTerm.learn(key, value) / forget(key) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices)、ctx.memo.hot.set(key, value, ttlTurns) / remove(key)、ctx.memo.context.select({recentCount, archiveIds}) 保存我選擇的資訊。我以 ctx.archive.count / get(index) / range(from, to) / search(keyword) 查詢歷史，並可使用 ctx.log(...)、ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n) 與 ctx.signal。
+我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {Reply, Attachment}。系統預設完成這一次執行。
+我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.Next(結果)。我可根據後續取得的結果調整計畫。
+我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。
+我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key)、ctx.Memo.Context.Select({RecentCount, ArchiveIds}) 保存我選擇的資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，並可使用 ctx.Log(...)、ctx.Budget.RetriesLeft、ctx.Control.SetRetriesLeft(n) 與 ctx.Signal。
 `;
 	};
 
@@ -80,15 +89,15 @@ var Assistant2=Function.extend(Participant, function () {
 		let code=Assistant2.StripCodeFence(raw);
 		let script=`
 			let ctx=Object.create(args.context);
-			ctx.plan=(...values) => args.context.plan(...values);
-			ctx.next=(...values) => args.context.next(...values);
-			ctx.invoke=(...values) => {
-				let invoked=Promise.resolve(args.context.invoke(...values));
-				invoked.catch((error) => args.context.log(error?.message??String(error)));
+			ctx.Plan=(...values) => args.context.Plan(...values);
+			ctx.Next=(...values) => args.context.Next(...values);
+			ctx.Invoke=(...values) => {
+				let invoked=Promise.resolve(args.context.Invoke(...values));
+				invoked.catch((error) => args.context.Log(error?.message??String(error)));
 				return invoked;
 			};
-			ctx.say=(...values) => args.context.say(...values);
-			ctx.log=(...values) => args.context.log(...values);
+			ctx.Say=(...values) => args.context.Say(...values);
+			ctx.Log=(...values) => args.context.Log(...values);
 			return (function (ctx) {
 			${code}
 			}).call(this, ctx);
@@ -112,7 +121,7 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 			if (returned instanceof Continuation) {
 				if (true===turn.Plan.IsLastStep()) {
-					return $this.Retry(turn, code, 'The last step cannot call ctx.next.', logs);
+					return $this.Retry(turn, code, 'The last step cannot call ctx.Next.', logs);
 				}
 				turn.Plan.Findings.push(new Finding(turn.Plan.Steps[turn.Plan.CurrentIndex], returned.Data));
 				turn.Plan.CurrentIndex+=1;
@@ -120,7 +129,7 @@ var Assistant2=Function.extend(Participant, function () {
 				return $this.Resolve(turn);
 			}
 			if (false===turn.Plan.IsLastStep()) {
-				return $this.Retry(turn, code, 'An unfinished plan must return ctx.next.', logs);
+				return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
 			}
 			if (null==returned) {
 				return $this.Retry(turn, code, 'The last step must return a reply.', logs);
@@ -243,8 +252,8 @@ var Assistant2=Function.extend(Participant, function () {
 		if (value instanceof Media) {
 			return new Outcome('', value);
 		}
-		if (undefined!==value?.reply) {
-			return new Outcome(String(value.reply??''), value.attachment??previous);
+		if (undefined!==value?.Reply) {
+			return new Outcome(String(value.Reply??''), value.Attachment??previous);
 		}
 		return new Outcome(String(value), previous);
 	};
@@ -429,12 +438,12 @@ var Assistant2=Function.extend(Participant, function () {
 			$this.m_memo=memo;
 			$this.m_turn=turn;
 			$this.m_logs=logs;
-			this.signal=turn.Signal;
-			this.attachment=turn.Context.Message?.Attachment??turn.Context.Value??null;
-			this.budget=new Budget(turn.Retrial.Left);
-			this.control=new Control(turn);
-			this.memo=new MemoAccess(memo);
-			this.archive=new ArchiveAccess(turn.Context.Messages.filter((entry) => entry!==turn.Context.Message));
+			this.Signal=turn.Signal;
+			this.Attachment=turn.Context.Message?.Attachment??turn.Context.Value??null;
+			this.Budget=new Budget(turn.Retrial.Left);
+			this.Control=new Control(turn);
+			this.Memo=new MemoAccess(memo);
+			this.Archive=new ArchiveAccess(turn.Context.Messages.filter((entry) => entry!==turn.Context.Message));
 		}
 
 		_['protected'].EnsureActive=function () {
@@ -443,10 +452,10 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 		};
 
-		_['public'].plan=function (definition) {
+		_['public'].Plan=function (definition) {
 			_(this).EnsureActive();
-			let steps=definition?.steps;
-			let reason=definition?.reason;
+			let steps=definition?.Steps;
+			let reason=definition?.Reason;
 			if ((false===Array.isArray(steps))||(steps.length<1)||(steps.length>6)) {
 				throw new Error('A plan must contain one to six steps.');
 			}
@@ -469,12 +478,12 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 		};
 
-		_['public'].next=function (data) {
+		_['public'].Next=function (data) {
 			_(this).EnsureActive();
 			return new Continuation(data??null);
 		};
 
-		_['public'].invoke=async function (methodName, args, previous) {
+		_['public'].Invoke=async function (methodName, args, previous) {
 			_(this).EnsureActive();
 			let $this=_(this);
 			let memo=$this.m_memo;
@@ -491,12 +500,12 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 		};
 
-		_['public'].say=function (value, attachment) {
+		_['public'].Say=function (value, attachment) {
 			_(this).EnsureActive();
 			_(this).m_turn.Reply?.(new Response(String(value??'')), attachment??null);
 		};
 
-		_['public'].log=function (...values) {
+		_['public'].Log=function (...values) {
 			_(this).m_logs.push(values.map((value) => {
 				try {
 					return JSON.stringify(value)??String(value);
@@ -507,12 +516,12 @@ var Assistant2=Function.extend(Participant, function () {
 			}).join(' '));
 		};
 
-		_['public'].signal=null;
-		_['public'].attachment=null;
-		_['public'].budget=null;
-		_['public'].control=null;
-		_['public'].memo=null;
-		_['public'].archive=null;
+		_['public'].Signal=null;
+		_['public'].Attachment=null;
+		_['public'].Budget=null;
+		_['public'].Control=null;
+		_['public'].Memo=null;
+		_['public'].Archive=null;
 		_['protected'].m_execute=null;
 		_['protected'].m_memo=null;
 		_['protected'].m_turn=null;
@@ -525,10 +534,10 @@ var Assistant2=Function.extend(Participant, function () {
 
 		function Budget(left) {
 			_['base'].apply(this, arguments);
-			this.retriesLeft=left;
+			this.RetriesLeft=left;
 		}
 
-		_['public'].retriesLeft=0;
+		_['public'].RetriesLeft=0;
 	});
 
 	var Control=Function.extend(Object, function () {
@@ -540,7 +549,7 @@ var Assistant2=Function.extend(Participant, function () {
 			_(this).m_turn=turn;
 		}
 
-		_['public'].setRetriesLeft=function (value) {
+		_['public'].SetRetriesLeft=function (value) {
 			if (Number.isInteger(value)) {
 				if (value>=0) {
 					if (value<=5) {
@@ -559,21 +568,21 @@ var Assistant2=Function.extend(Participant, function () {
 
 		function MemoAccess(memo) {
 			_['base'].apply(this, arguments);
-			this.directive=new DirectiveAccess(memo);
-			this.longTerm=new LongTermAccess(memo);
-			this.hot=new HotAccess(memo);
-			this.context=new ContextAccess(memo);
+			this.Directive=new DirectiveAccess(memo);
+			this.LongTerm=new LongTermAccess(memo);
+			this.Hot=new HotAccess(memo);
+			this.Context=new ContextAccess(memo);
 			_(this).m_memo=memo;
 		}
 
-		_['public'].snapshot=function () {
+		_['public'].Snapshot=function () {
 			return _(this).m_memo.Snapshot();
 		};
 
-		_['public'].directive=null;
-		_['public'].longTerm=null;
-		_['public'].hot=null;
-		_['public'].context=null;
+		_['public'].Directive=null;
+		_['public'].LongTerm=null;
+		_['public'].Hot=null;
+		_['public'].Context=null;
 		_['protected'].m_memo=null;
 	});
 
@@ -586,11 +595,11 @@ var Assistant2=Function.extend(Participant, function () {
 			_(this).m_memo=memo;
 		}
 
-		_['public'].get=function () {
+		_['public'].Get=function () {
 			return _(this).m_memo.GetDirective();
 		};
 
-		_['public'].set=function (value) {
+		_['public'].Set=function (value) {
 			_(this).m_memo.SetDirective(value);
 		};
 
@@ -606,27 +615,27 @@ var Assistant2=Function.extend(Participant, function () {
 			_(this).m_memo=memo;
 		}
 
-		_['public'].learn=function (key, value) {
+		_['public'].Learn=function (key, value) {
 			_(this).m_memo.Learn(key, value);
 		};
 
-		_['public'].forget=function (key) {
+		_['public'].Forget=function (key) {
 			_(this).m_memo.Forget(key);
 		};
 
-		_['public'].done=function (id, summary) {
+		_['public'].Done=function (id, summary) {
 			_(this).m_memo.MarkDone(id, summary);
 		};
 
-		_['public'].hasDone=function (id) {
+		_['public'].HasDone=function (id) {
 			return _(this).m_memo.HasDone(id);
 		};
 
-		_['public'].deadEnd=function (approach, reason) {
+		_['public'].DeadEnd=function (approach, reason) {
 			_(this).m_memo.RecordDeadEnd(approach, reason);
 		};
 
-		_['public'].pruneDeadEnds=function (indices) {
+		_['public'].PruneDeadEnds=function (indices) {
 			_(this).m_memo.PruneDeadEnds(indices);
 		};
 
@@ -642,11 +651,11 @@ var Assistant2=Function.extend(Participant, function () {
 			_(this).m_memo=memo;
 		}
 
-		_['public'].set=function (key, value, ttlTurns) {
+		_['public'].Set=function (key, value, ttlTurns) {
 			_(this).m_memo.SetHot(key, value, ttlTurns);
 		};
 
-		_['public'].remove=function (key) {
+		_['public'].Remove=function (key) {
 			_(this).m_memo.RemoveHot(key);
 		};
 
@@ -662,8 +671,8 @@ var Assistant2=Function.extend(Participant, function () {
 			_(this).m_memo=memo;
 		}
 
-		_['public'].select=function (policy) {
-			_(this).m_memo.SetContextPolicy(policy?.recentCount, policy?.archiveIds);
+		_['public'].Select=function (policy) {
+			_(this).m_memo.SetContextPolicy(policy?.RecentCount, policy?.ArchiveIds);
 		};
 
 		_['protected'].m_memo=null;
@@ -676,24 +685,24 @@ var Assistant2=Function.extend(Participant, function () {
 		function ArchiveAccess(messages) {
 			_['base'].apply(this, arguments);
 			_(this).m_messages=messages;
-			this.count=messages.length;
+			this.Count=messages.length;
 		}
 
-		_['public'].get=function (index) {
+		_['public'].Get=function (index) {
 			return _(this).m_messages[index]??null;
 		};
 
-		_['public'].range=function (from, to) {
+		_['public'].Range=function (from, to) {
 			return _(this).m_messages.slice(from, to);
 		};
 
-		_['public'].search=function (keyword) {
+		_['public'].Search=function (keyword) {
 			let query=String(keyword??'').toLowerCase();
 			return _(this).m_messages.map((message, index) => new ArchiveHit(index, message))
-				.filter((entry) => entry.text.toLowerCase().includes(query));
+				.filter((entry) => entry.Text.toLowerCase().includes(query));
 		};
 
-		_['public'].count=0;
+		_['public'].Count=0;
 		_['protected'].m_messages=null;
 	});
 
@@ -703,15 +712,15 @@ var Assistant2=Function.extend(Participant, function () {
 
 		function ArchiveHit(index, message) {
 			_['base'].apply(this, arguments);
-			this.index=index;
-			this.sender=message.Sender;
-			this.text=message.Text;
-			this.hasAttachment=null!=message.Attachment;
+			this.Index=index;
+			this.Sender=message.Sender;
+			this.Text=message.Text;
+			this.HasAttachment=null!=message.Attachment;
 		}
 
-		_['public'].index=0;
-		_['public'].sender='';
-		_['public'].text='';
-		_['public'].hasAttachment=false;
+		_['public'].Index=0;
+		_['public'].Sender='';
+		_['public'].Text='';
+		_['public'].HasAttachment=false;
 	});
 });
