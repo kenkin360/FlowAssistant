@@ -46,9 +46,34 @@ var Diagnostics=Function.extend(React.Component, function () {
 		_(this).m_unsubscribe?.();
 	};
 
-	_['public'].CopyEntry=function (entry) {
+	_['public'].CopyEntry=async function (entry) {
 		let contents=`[${entry[0]}] ${entry[1].toUpperCase()}\n${entry[2].map((field) => `${field[0]}: ${field[1]}`).join('\n')}`;
-		return navigator.clipboard.writeText(contents).catch((error) => ThrowHelper.Report(error, 'Debug copy failed:'));
+		if (undefined!==navigator.clipboard?.writeText) {
+			try {
+				await navigator.clipboard.writeText(contents);
+				return;
+			}
+			catch (error) {
+				Diagnostics.Capture.Record('warn', ['Debug clipboard API failed:', error]);
+			}
+		}
+		let input=document.createElement('textarea');
+		input.value=contents;
+		input.style.position='fixed';
+		input.style.opacity='0';
+		document.body.appendChild(input);
+		try {
+			input.select();
+			if (false===document.execCommand('copy')) {
+				throw new Error('Unable to copy debug entry.');
+			}
+		}
+		catch (error) {
+			ThrowHelper.Report(error, 'Debug copy failed:');
+		}
+		finally {
+			input.remove();
+		}
 	};
 
 	_['public'].render=function () {
