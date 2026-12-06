@@ -1,7 +1,6 @@
 import './Function.extend.js';
 import React from 'react';
 import { Flow } from 'flow-sdk';
-import { Bundle } from './Bundle.js';
 import { Resource } from './Resource.js';
 
 var App=Function.extend(React.Component, function () {
@@ -17,14 +16,14 @@ var App=Function.extend(React.Component, function () {
 		$this.m_diagnosticsReady=false;
 		$this.m_error=null;
 		$this.m_loading=false;
-		$this.m_progress={File: '', Completed: 0, Total: Bundle.Config.length};
-		$this.m_reload=() => _(this).Load(this);
+		$this.m_progress={File: '', Completed: 0, Total: 0};
+		$this.m_reload=() => _(this).Start(this);
 	}
 
 	_['public'].componentDidMount=function () {
 		try {
-			Object.assign(globalThis, {React, Flow, Bundle, Resource});
-			_(this).Load(this);
+			Object.assign(globalThis, {React, Flow, Resource});
+			_(this).Start(this);
 		}
 		catch (error) {
 			let $this=_(this);
@@ -55,75 +54,47 @@ var App=Function.extend(React.Component, function () {
 		}
 	};
 
-	_['protected'].Load=function (component) {
+	_['protected'].Start=async function (component) {
 		let $this=_(component);
 		if (true===$this.m_loading) {
 			return;
 		}
-		let fail=(error) => {
-			$this.m_loading=false;
+		$this.m_loading=true;
+		$this.m_error=null;
+		$this.m_progress={File:'Modules.js', Completed:0, Total:0};
+		try {
+			component.forceUpdate();
+			let type=await new Resource.Module('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw');
+			$this.m_modules=new type();
+			$this.m_progress={File:'Modules.js', Completed:1, Total:0};
+			component.forceUpdate();
+			let loaded=await $this.m_modules.LoadBundle(import.meta.url, (progress) => {
+				$this.m_progress=progress;
+				if ((progress.Key==='Modal')&&(null!=progress.Value)) {
+					$this.m_diagnosticsReady=true;
+				}
+				component.forceUpdate();
+			});
+			await loaded.Workspace.Load($this.m_modules);
+			$this.m_renderer=loaded.Workspace;
+		}
+		catch (error) {
 			$this.m_renderer=null;
 			$this.m_error=error;
 			if (typeof ThrowHelper!=='undefined') {
 				ThrowHelper.Report(error);
 			}
+		}
+		finally {
+			$this.m_loading=false;
 			try {
 				component.forceUpdate();
 			}
 			catch (renderError) {
 				if (typeof ThrowHelper!=='undefined') {
-					ThrowHelper.Report(renderError, 'Unable to display the load failure:');
+					ThrowHelper.Report(renderError, 'Unable to display the load result:');
 				}
 			}
-		};
-		try {
-			$this.m_loading=true;
-			$this.m_error=null;
-			let total=Bundle.Config.length;
-			let [name, url, readyMember]=Bundle.Config.find((entry) => entry[0]==='Modules');
-			$this.m_progress={File: url.split(/[?#]/)[0].split('/').pop(), Completed: 0, Total: total};
-			component.forceUpdate();
-			new Resource.Module(name, url, readyMember).then((type) => {
-				$this.m_modules=new type((name) => document.getElementById(`${name}-loader`)?.remove());
-				$this.m_progress={File: url.split(/[?#]/)[0].split('/').pop(), Completed: 1, Total: total};
-				component.forceUpdate();
-				return $this.m_modules.LoadKnown(Bundle.Config.filter((entry) => entry[0]!=='Modules'), (progress) => {
-					$this.m_progress={...progress, Completed: progress.Completed+1, Total: total};
-					if ((progress.Key==='Modal')&&(null!=progress.Value)) {
-						$this.m_diagnosticsReady=true;
-					}
-					component.forceUpdate();
-				});
-			}).then(async (loaded) => {
-				try {
-					let locale=navigator.language??'en';
-					await loaded.DisplayText.GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
-				}
-				catch (error) {
-					ThrowHelper.Report(error, 'Translation failed:');
-				}
-				try {
-					let sources=await loaded.SourceHelper.Parse(import.meta.url);
-					for (let [name, source] of sources) {
-						if ((name==='Resource')||(name.split('/').at(-1)==='Resource.js')) {
-							Resource.Module.Default.SetSource(source);
-						}
-						else {
-							Resource.Module.Default.AddSource(name, source);
-						}
-					}
-				}
-				catch (error) {
-					ThrowHelper.Report(error, 'Unable to read compiled source:');
-				}
-				await loaded.Workspace.Load($this.m_modules);
-				$this.m_loading=false;
-				$this.m_renderer=loaded.Workspace;
-				component.forceUpdate();
-			}).catch((error) => fail(error));
-		}
-		catch (error) {
-			fail(error);
 		}
 	};
 
@@ -142,7 +113,7 @@ var App=Function.extend(React.Component, function () {
 					, React.createElement('div', {style: {fontSize: 12, marginBottom: 8}}, null!=$this.m_error?String($this.m_error.message??$this.m_error):''===progress.File?'Loading…':progress.File)
 					, React.createElement('div', {role: 'progressbar', 'aria-valuenow': progress.Completed, 'aria-valuemin': 0, 'aria-valuemax': progress.Total, style: {height: 5, background: '#263248', borderRadius: 5}}
 						, React.createElement('div', {style: {height: '100%', width: percent+'%', background: '#6959ff', borderRadius: 5}}))
-					, React.createElement('div', {style: {fontSize: 11, marginTop: 6, textAlign: 'right'}}, `${progress.Completed} / ${progress.Total}`)
+					, React.createElement('div', {style: {fontSize: 11, marginTop: 6, textAlign: 'right'}}, 0===progress.Total?'':`${progress.Completed} / ${progress.Total}`)
 					, null!=$this.m_error?React.createElement('button', {type: 'button', onClick: $this.m_reload, style: {marginTop: 12, padding: '7px 14px'}}, 'Reload'):null));
 		}
 		return React.createElement(React.Fragment, null, content, true===$this.m_diagnosticsReady?

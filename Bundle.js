@@ -1,5 +1,3 @@
-import './Function.extend.js';
-
 var Bundle=Function.extend(Function, function () {
 	var _=this(Bundle);
 	Bundle=_[Bundle];
@@ -23,7 +21,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['VideoService', Bundle.SourceUrl('VideoService.js')]
 		, ['Message', Bundle.SourceUrl('models/Message.js')]
 		, ['Media', Bundle.SourceUrl('models/Media.js')]
-		, ['Modules', Bundle.SourceUrl('Modules.js')]
 		, ['ImageGenerationRequest', Bundle.SourceUrl('models/ImageGenerationRequest.js')]
 		, ['Assistant2', Bundle.SourceUrl('Assistant2.js')]
 		, ['CognitiveMemo', Bundle.SourceUrl('CognitiveMemo.js')]
@@ -36,5 +33,3 @@ var Bundle=Function.extend(Function, function () {
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
 	];
 });
-
-export { Bundle };
