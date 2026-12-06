@@ -9,17 +9,8 @@ var Assistant2=Function.extend(Participant, function () {
 		$this.m_requestOptions=requestOptions;
 		$this.m_attachment=attachment;
 		$this.m_runScript=runScript;
-		$this.m_memo=new CognitiveMemo(bootstrapDirective??Assistant2.DefaultBootstrapDirective());
+		$this.m_memo=new CognitiveMemo(bootstrapDirective??'');
 	}
-
-	Assistant2.DefaultBootstrapDirective=function () {
-		return `
-我從收到的內容辨識本輪要完成的要求，釐清目標、已知條件、可於執行時取得的資訊及需要判斷的事項。我送出的內容能承載實際執行，因此我透過執行查證可用資訊並處理目標。
-我先推演從目前條件到完成目標的路徑。凡是能在同一次程式執行中取得資訊、依結果判斷、調整作法、驗證並完成的工作，我都安排在這一次執行中。
-當後續決策確實需要未來的我理解執行結果時，我預先規劃從目前狀態到完成目標所需的最少後續處理。我寫明所依據的假設、預期取得的資訊、假設成立時的完整處理，以及假設落空或執行失敗時的替代路徑。我保存已完成的工作、待判斷條件與後續所需資訊，讓未來的我能依實際結果選擇路徑並完成目標。
-我每輪依實際結果更新預測，沿用已取得的成果，並整理後續仍需使用的資訊。
-`;
-	};
 
 	_['public'].Process=function (message, messages, turn, reply) {
 		let context=new ContextRecord('conversation', message, messages);
@@ -48,13 +39,10 @@ var Assistant2=Function.extend(Participant, function () {
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-我每次回應一段可作為 AsyncFunction 本體執行的 JavaScript 程式碼。我透過 ctx 呼叫功能與保存記憶；閱讀外部文件時，我可以使用 fetch。
-我遵循以下執行契約：
-1. 我在每一步開頭呼叫 ctx.plan({steps: ['步驟描述'], reason: '必要時說明'})。我宣告 1 至 6 步的計畫。我在單步或最後一步 return 最終字串，或 return {reply: 字串, attachment: 附件}。
-2. 我需要閱讀探索結果並再次判斷時，宣告填有 reason 的多步計畫。我在前面的步驟使用 return ctx.next(探索結果)；同一段程式碼可 await 多次 ctx.invoke。我在後續步驟可以沿用原計畫，也可以依據新發現以 ctx.plan 改訂接下來的步驟，已取得的探索結果會保留。
-3. 我以 ctx.memo.directive.get() / set(text) 演進第一人稱的 SelfDirective，並維持本執行契約。我以 ctx.memo.longTerm.learn(k, v) / forget(k) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices) 管理長期記憶，以 ctx.memo.hot.set(k, v, ttlTurns) / remove(k) 管理熱記憶，以 ctx.memo.context.select({recentCount, archiveIds}) 選擇後續展開的歷史。
-4. 我以 ctx.archive.count / get(index) / range(from, to) / search(keyword) 查詢冷歸檔，以 ctx.invoke(methodName, args, previous) 呼叫功能；previous 預設沿用上一次執行結果。我以 ctx.say(text, attachment) 即時發送進度，並以 return 提交最終答覆。我可以使用 ctx.log(...)、ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n) 與 ctx.signal 管理執行。
-5. 我以 tab 縮排，採用 C# 命名風格與明確布林條件，每個 if 都使用大括號。我以 let、for 和 if 寫程式碼，回覆文字沿用目前對話語言。
+我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {reply, attachment}。系統預設完成這一次執行。
+我需要未來的我理解執行結果後才能繼續時，以 ctx.plan({steps: [...], reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.next(結果)。我可根據後續取得的結果調整計畫。
+我透過 ctx.invoke(methodName, args, previous) 呼叫功能，透過 ctx.say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。
+我透過 ctx.memo.directive.get() / set(text)、ctx.memo.longTerm.learn(key, value) / forget(key) / done(id, summary) / hasDone(id) / deadEnd(approach, reason) / pruneDeadEnds(indices)、ctx.memo.hot.set(key, value, ttlTurns) / remove(key)、ctx.memo.context.select({recentCount, archiveIds}) 保存我選擇的資訊。我以 ctx.archive.count / get(index) / range(from, to) / search(keyword) 查詢歷史，並可使用 ctx.log(...)、ctx.budget.retriesLeft、ctx.control.setRetriesLeft(n) 與 ctx.signal。
 `;
 	};
 
@@ -101,7 +89,7 @@ var Assistant2=Function.extend(Participant, function () {
 			};
 			ctx.say=(...values) => args.context.say(...values);
 			ctx.log=(...values) => args.context.log(...values);
-			return (async function (ctx) {
+			return (function (ctx) {
 			${code}
 			}).call(this, ctx);
 		`;
@@ -120,10 +108,7 @@ var Assistant2=Function.extend(Participant, function () {
 				return null;
 			}
 			if (null===turn.Plan) {
-				return $this.Retry(turn, code, 'Call ctx.plan before returning.', logs);
-			}
-			if (false===context.Planned) {
-				return $this.Retry(turn, code, 'Call ctx.plan at the start of each step.', logs);
+				turn.Plan=new ExecutionPlan(['Complete the current request']);
 			}
 			if (returned instanceof Continuation) {
 				if (true===turn.Plan.IsLastStep()) {
@@ -176,10 +161,12 @@ var Assistant2=Function.extend(Participant, function () {
 		let options=new Options();
 		let parts=[
 			this.GetKernelInstruction()
-			, `[我演進的指令 SelfDirective]\n${snapshot.SelfDirective}`
 			, `[我的長期記憶 Turn ${snapshot.Turn}]\n我歸納的知識 Facts: ${JSON.stringify(snapshot.LongTerm.Facts)}\n我完成的里程碑 Milestones: ${JSON.stringify(snapshot.LongTerm.Milestones)}\n我記錄的失敗經驗 DeadEnds: ${JSON.stringify(snapshot.LongTerm.DeadEnds)}`
 			, `[我的熱記憶 Hot / 具 TTL]\n${JSON.stringify(snapshot.Hot)}`
 		];
+		if (snapshot.SelfDirective.length>0) {
+			parts.splice(1, 0, snapshot.SelfDirective);
+		}
 		if (context.Kind==='conversation') {
 			let prior=context.Messages.filter((entry) => entry!==context.Message);
 			let selected=new Set(snapshot.ContextPolicy.ArchiveIds.filter((index) => index<prior.length));
@@ -433,7 +420,6 @@ var Assistant2=Function.extend(Participant, function () {
 			this.control=new Control(turn);
 			this.memo=new MemoAccess(memo);
 			this.archive=new ArchiveAccess(turn.Context.Messages.filter((entry) => entry!==turn.Context.Message));
-			this.Planned=false;
 		}
 
 		_['protected'].EnsureActive=function () {
@@ -466,7 +452,6 @@ var Assistant2=Function.extend(Participant, function () {
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 				turn.Plan.Findings=findings;
 			}
-			this.Planned=true;
 		};
 
 		_['public'].next=function (data) {
@@ -476,9 +461,6 @@ var Assistant2=Function.extend(Participant, function () {
 
 		_['public'].invoke=async function (methodName, args, previous) {
 			_(this).EnsureActive();
-			if (false===this.Planned) {
-				throw new Error('Call ctx.plan before ctx.invoke.');
-			}
 			let $this=_(this);
 			let memo=$this.m_memo;
 			let input=undefined===previous?memo.GetLastResult():previous;
@@ -496,9 +478,6 @@ var Assistant2=Function.extend(Participant, function () {
 
 		_['public'].say=function (value, attachment) {
 			_(this).EnsureActive();
-			if (false===this.Planned) {
-				throw new Error('Call ctx.plan before ctx.say.');
-			}
 			_(this).m_turn.Reply?.(new Response(String(value??'')), attachment??null);
 		};
 
@@ -519,7 +498,6 @@ var Assistant2=Function.extend(Participant, function () {
 		_['public'].control=null;
 		_['public'].memo=null;
 		_['public'].archive=null;
-		_['public'].Planned=false;
 		_['protected'].m_execute=null;
 		_['protected'].m_memo=null;
 		_['protected'].m_turn=null;

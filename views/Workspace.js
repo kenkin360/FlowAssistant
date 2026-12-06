@@ -8,8 +8,9 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_modals=new Map();
 		$this.m_listeners=new Set();
 		$this.m_urls=new Map();
+		$this.m_mediaHistory=[];
+		$this.m_selectedMediaId=null;
 		$this.m_generating=false;
-		this.MediaWorkspace=new MediaWorkspace(() => this.Notify());
 		this.Conversation=new Conversation();
 		this.ImageService=new ImageService(async (image) => {
 			let source=new Image();
@@ -27,7 +28,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		this.Modules.Register('VideoService', this.VideoService);
 		$this.m_assistant=new Assistant2(
 			(name, args, previous) => this.Invoke(name, args, previous)
-			, (attachment) => this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.MediaWorkspace.GetActiveMedia())
+			, (attachment) => this.ImageService.GetRequestOptions(attachment instanceof Media?attachment:this.GetActiveMedia())
 			, (value) => this.ImageService.GetAttachment(value)
 			, undefined
 			, async (code, context) => {
@@ -49,7 +50,7 @@ var Workspace=Function.extend(ViewBase, function () {
 
 	_['public'].Notify=function () {
 		let $this=_(this);
-		let used=new Set([...this.MediaWorkspace.History, ...this.Conversation.GetMessages().map((message) => message.Attachment)]);
+		let used=new Set([...this.GetMediaHistory(), ...this.Conversation.GetMessages().map((message) => message.Attachment)]);
 		for (let [media, url] of $this.m_urls) {
 			if (false===used.has(media)) {
 				URL.revokeObjectURL(url);
@@ -91,10 +92,60 @@ var Workspace=Function.extend(ViewBase, function () {
 		return _(this).m_generating;
 	};
 
+	_['public'].GetMediaHistory=function () {
+		return _(this).m_mediaHistory;
+	};
+
+	_['public'].GetActiveMedia=function () {
+		let $this=_(this);
+		return $this.m_mediaHistory.find((item) => item.Id===$this.m_selectedMediaId)??null;
+	};
+
+	_['public'].GetCurrentMedia=function () {
+		return this.GetActiveMedia()??_(this).m_mediaHistory[0]??null;
+	};
+
+	_['public'].SelectMediaVersion=function (id) {
+		let media=this.GetMediaHistory().find((item) => item.Id===id);
+		if (null==media) {
+			return null;
+		}
+		_(this).m_selectedMediaId=media.Id;
+		this.Notify();
+		return media;
+	};
+
+	_['public'].AddMedia=function (value) {
+		let media=this.ToMedia(value);
+		if (media instanceof Media) {
+			let $this=_(this);
+			if (false===$this.m_mediaHistory.includes(media)) {
+				$this.m_mediaHistory=[media, ...$this.m_mediaHistory];
+			}
+			$this.m_selectedMediaId=media.Id;
+		}
+		this.Notify();
+		return media;
+	};
+
+	_['public'].GetLegacyMedia=async function (media) {
+		if (null==media) {
+			return null;
+		}
+		return {...media.toJSON(), base64: null!=media.Data?await media.ToBase64():undefined};
+	};
+
+	_['public'].ToMedia=function (value) {
+		if ((null==value)||(value instanceof Media)) {
+			return value;
+		}
+		return this.GetMediaHistory().find((entry) => entry.Id===value.id)??Media.From(value);
+	};
+
 	_['public'].SelectMedia=async function () {
 		let media=await this.ImageService.Select();
 		for (let item of media) {
-			this.MediaWorkspace.Add(item);
+			this.AddMedia(item);
 		}
 		if (media.length>0) {
 			this.Conversation.ReportResult(_(this).m_assistant, 'Media selected', media.at(-1));
@@ -105,7 +156,7 @@ var Workspace=Function.extend(ViewBase, function () {
 	_['public'].CaptureImage=async function () {
 		let image=await this.ImageService.Capture();
 		if (null!=image) {
-			this.MediaWorkspace.Add(image);
+			this.AddMedia(image);
 			this.Conversation.ReportResult(_(this).m_assistant, 'Camera image captured', image);
 		}
 		return image;
@@ -119,8 +170,8 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_generating=true;
 		this.Notify();
 		try {
-			let image=await this.ImageService.Generate(request, this.MediaWorkspace.GetActiveMedia(), this.MediaWorkspace.History.length+1);
-			this.MediaWorkspace.Add(image);
+			let image=await this.ImageService.Generate(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
+			this.AddMedia(image);
 			this.Conversation.ReportResult($this.m_assistant, `Image generation completed: ${request.Prompt}`, image);
 			return image;
 		}
@@ -131,7 +182,7 @@ var Workspace=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].DownloadMedia=async function () {
-		let selected=this.MediaWorkspace.GetActiveMedia();
+		let selected=this.GetActiveMedia();
 		if (selected instanceof Media.Video) {
 			return this.VideoService.Download(selected);
 		}
@@ -142,18 +193,18 @@ var Workspace=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Invoke=async function (name, args, previous) {
-		let selected=this.MediaWorkspace.GetActiveMedia();
-		let image=selected instanceof Media.Image?await this.MediaWorkspace.GetLegacyMedia(selected):null;
-		let current=previous??this.MediaWorkspace.GetCurrentMedia();
+		let selected=this.GetActiveMedia();
+		let image=selected instanceof Media.Image?await this.GetLegacyMedia(selected):null;
+		let current=previous??this.GetCurrentMedia();
 		let media=current instanceof Media?current:this.ImageService.GetAttachment(current);
-		let artifact=media===selected?image:null!=media?await this.MediaWorkspace.GetLegacyMedia(media):current;
+		let artifact=media===selected?image:null!=media?await this.GetLegacyMedia(media):current;
 		let input={
 			image
 			, artifact
 		};
 		let value;
 		if (name==='ImageService.Generate') {
-			value=await this.ImageService.Generate(args, selected, this.MediaWorkspace.History.length+1);
+			value=await this.ImageService.Generate(args, selected, this.GetMediaHistory().length+1);
 		}
 		else if (name==='VideoService.Generate') {
 			value=await this.VideoService.Generate(args, selected);
@@ -164,7 +215,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		value=await this.ImageService.CompleteInvocation(value, input, name);
 		let attachment=this.ImageService.GetAttachment(value);
 		if (null!=attachment) {
-			this.MediaWorkspace.Add(attachment);
+			this.AddMedia(attachment);
 		}
 		return value;
 	};
@@ -381,76 +432,14 @@ var Workspace=Function.extend(ViewBase, function () {
 	_['protected'].m_modals=null;
 
 	_['public'].Conversation=null;
-	_['public'].MediaWorkspace=null;
 	_['public'].ImageService=null;
 	_['public'].VideoService=null;
 	_['public'].Modules=null;
 	_['protected'].m_unsubscribe=null;
 	_['protected'].m_listeners=null;
 	_['protected'].m_urls=null;
+	_['protected'].m_mediaHistory=null;
+	_['protected'].m_selectedMediaId=null;
 	_['protected'].m_assistant=null;
 	_['protected'].m_generating=false;
-
-	var MediaWorkspace=Function.extend(Object, function () {
-		var _=this(MediaWorkspace);
-		MediaWorkspace=_[MediaWorkspace];
-		function MediaWorkspace(changed) {
-			_['base'].apply(this, arguments);
-			this.History=[];
-			_(this).m_changed=changed;
-			_(this).m_selectedId=null;
-		}
-
-		_['public'].GetActiveMedia=function () {
-			return this.History.find((item) => item.Id===_(this).m_selectedId)??null;
-		};
-
-		_['public'].GetCurrentMedia=function () {
-			return this.GetActiveMedia()??this.History[0]??null;
-		};
-
-		_['public'].NotifyChanged=function () {
-			_(this).m_changed?.();
-		};
-
-		_['public'].SelectVersion=function (id) {
-			let media=this.History.find((item) => item.Id===id);
-			if (null==media) {
-				return null;
-			}
-			_(this).m_selectedId=media.Id;
-			this.NotifyChanged();
-			return media;
-		};
-
-		_['public'].Add=function (value) {
-			let media=this.ToMedia(value);
-			if (media instanceof Media) {
-				if (false===this.History.includes(media)) {
-					this.History=[media, ...this.History];
-				}
-				_(this).m_selectedId=media.Id;
-			}
-			this.NotifyChanged();
-			return media;
-		};
-
-		_['public'].GetLegacyMedia=async function (media) {
-			if (null==media) {
-				return null;
-			}
-			return {...media.toJSON(), base64: null!=media.Data?await media.ToBase64():undefined};
-		};
-
-		_['public'].ToMedia=function (value) {
-			if ((null==value)||(value instanceof Media)) {
-				return value;
-			}
-			return this.History.find((entry) => entry.Id===value.id)??Media.From(value);
-		};
-
-		_['public'].History=null;
-		_['protected'].m_selectedId=null;
-		_['protected'].m_changed=null;
-	});
 });

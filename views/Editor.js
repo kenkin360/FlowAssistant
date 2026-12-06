@@ -80,7 +80,7 @@ var Editor=Function.extend(ViewBase, function () {
 			select: () => workspace.SelectMedia()
 			, camera: () => workspace.CaptureImage()
 			, download: () => workspace.DownloadMedia()
-			, generate: () => workspace.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), workspace.MediaWorkspace.GetActiveMedia() instanceof Media.Image))
+			, generate: () => workspace.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), workspace.GetActiveMedia() instanceof Media.Image))
 			, 'copy-prompt': () => navigator.clipboard.writeText(this.GetPrompt())
 		});
 		await controls[target.dataset.control]?.();
@@ -96,7 +96,7 @@ var Editor=Function.extend(ViewBase, function () {
 		let video=node('video');
 		let image=picture.GetElement();
 		let movie=video.GetElement();
-		let selected=workspace.MediaWorkspace.GetActiveMedia();
+		let selected=workspace.GetActiveMedia();
 		let showImage=selected instanceof Media.Image?null!=selected.Data:false;
 		let showVideo=selected instanceof Media.Video?null!=selected.Data:false;
 		if (true===showImage?null!=image:false) {
@@ -141,15 +141,16 @@ var Editor=Function.extend(ViewBase, function () {
 			this.SetRatio('original');
 		}
 		let history=this.Node('history');
+		let mediaHistory=workspace.GetMediaHistory();
 		let $this=_(this);
-		if (null!=history?((workspace.MediaWorkspace.History!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
-			history.replaceChildren(...workspace.MediaWorkspace.History.map((media) => {
+		if (null!=history?((mediaHistory!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
+			history.replaceChildren(...mediaHistory.map((media) => {
 				let button=document.createElement('button');
 				button.dataset.version=media.Id;
 				button.title=media.Title??'Media';
 				button.onclick=() => {
 					try {
-						workspace.MediaWorkspace.SelectVersion(media.Id);
+						workspace.SelectMediaVersion(media.Id);
 					}
 					catch (error) {
 						ThrowHelper.Report(error, 'Media selection failed:');
@@ -179,7 +180,7 @@ var Editor=Function.extend(ViewBase, function () {
 				}
 				return button;
 			}));
-			$this.m_lastHistory=workspace.MediaWorkspace.History;
+			$this.m_lastHistory=mediaHistory;
 			$this.m_lastHistoryNode=history;
 		}
 		if (null!=history) {
@@ -187,7 +188,7 @@ var Editor=Function.extend(ViewBase, function () {
 				button.classList.toggle('ca-selected', button.dataset.version===selected?.Id);
 			}
 		}
-		node('history-count').SetText(workspace.MediaWorkspace.History.length);
+		node('history-count').SetText(mediaHistory.length);
 	};
 
 	_['protected'].m_lastHistory=null;
