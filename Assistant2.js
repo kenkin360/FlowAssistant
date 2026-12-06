@@ -159,13 +159,18 @@ var Assistant2=Function.extend(Participant, function () {
 		let snapshot=$this.m_memo.Snapshot();
 		let prompt='';
 		let options=new Options();
-		let parts=[
-			this.GetKernelInstruction()
-			, `[我的長期記憶 Turn ${snapshot.Turn}]\n我歸納的知識 Facts: ${JSON.stringify(snapshot.LongTerm.Facts)}\n我完成的里程碑 Milestones: ${JSON.stringify(snapshot.LongTerm.Milestones)}\n我記錄的失敗經驗 DeadEnds: ${JSON.stringify(snapshot.LongTerm.DeadEnds)}`
-			, `[我的熱記憶 Hot / 具 TTL]\n${JSON.stringify(snapshot.Hot)}`
-		];
+		let parts=[this.GetKernelInstruction()];
+		let data={Turn:snapshot.Turn};
 		if (snapshot.SelfDirective.length>0) {
-			parts.splice(1, 0, snapshot.SelfDirective);
+			parts.push(snapshot.SelfDirective);
+		}
+		if ((snapshot.LongTerm.Facts.length>0)
+			|| (snapshot.LongTerm.Milestones.length>0)
+			|| (snapshot.LongTerm.DeadEnds.length>0)) {
+			data.LongTerm=snapshot.LongTerm;
+		}
+		if (snapshot.Hot.length>0) {
+			data.Hot=snapshot.Hot;
 		}
 		if (context.Kind==='conversation') {
 			let prior=context.Messages.filter((entry) => entry!==context.Message);
@@ -176,40 +181,50 @@ var Assistant2=Function.extend(Participant, function () {
 			}
 			let history=[...selected].sort((left, right) => left-right).map((index) => {
 				let message=prior[index];
-				let attachment=null==message.Attachment?'':`\n附件：${JSON.stringify(message.Attachment)}`;
-				return `[Archive #${index}] ${message.Sender}: ${message.Text}${attachment}`;
-			}).join('\n\n');
-			parts.push(`[我保存的冷歸檔] 我共有 ${prior.length} 則歷史，可用 ctx.archive 檢索。我依 ContextPolicy ${JSON.stringify(snapshot.ContextPolicy)} 展開：\n${history}`);
+				let entry={Index:index, Sender:message.Sender, Text:message.Text};
+				if (null!=message.Attachment) {
+					entry.Attachment=message.Attachment;
+				}
+				return entry;
+			});
+			if (prior.length>0) {
+				data.Archive={Count:prior.length};
+				if (history.length>0) {
+					data.Archive.Messages=history;
+				}
+			}
 			if (null!=context.Message.Attachment) {
-				parts.push(`[我收到的本輪附件]\n${JSON.stringify(context.Message.Attachment)}`);
+				data.Attachment=context.Message.Attachment;
 			}
 			if (context.Message.Sender==='external') {
 				prompt=context.Message.Text;
 			}
 			else {
-				parts.push(`[我收到的內部訊息]\n${context.Message.Text}`);
+				data.InternalMessage=context.Message.Text;
 			}
 		}
 		else {
 			prompt=JSON.stringify(context.Value)??'';
-			parts.push(`[我收到的事件通知]\n我收到的事件：${context.Event}\n我取得的結果：${JSON.stringify(context.Value)}\n我保存了 ${context.Messages?.length??0} 則對話，可用 ctx.archive 查詢。我沿用目前對話語言回答。`);
+			data.Notification={Event:context.Event, ArchiveCount:context.Messages?.length??0};
 		}
 		let additional=await $this.m_requestOptions(context.Message?.Attachment??context.Value);
 		if (null!=additional?.media) {
-			parts.push(`[我目前可使用的媒體]\n${JSON.stringify(additional.media)}`);
+			data.Media=additional.media;
 		}
 		Object.assign(options, additional);
 		delete options.media;
 		if (null!==turn.Plan) {
-			let last=turn.Plan.IsLastStep();
-			parts.push(`[我的進行中執行計畫] 我目前在第 ${turn.Plan.CurrentIndex+1} / ${turn.Plan.Steps.length} 步：${turn.Plan.Steps[turn.Plan.CurrentIndex]}\n我延續計畫的理由：${turn.Plan.Reason}\n我已取得的結果：${JSON.stringify(turn.Plan.Findings)}\n${true===last?'我在這一步 return 最終答覆。':'我完成這一步後 return ctx.next(探索結果)。'}`);
+			data.Plan={Steps:turn.Plan.Steps, CurrentIndex:turn.Plan.CurrentIndex
+				, Reason:turn.Plan.Reason, Findings:turn.Plan.Findings};
 		}
 		if (snapshot.Trace.length>0) {
-			parts.push(`[我本輪已呼叫的方法軌跡]\n${JSON.stringify(snapshot.Trace)}`);
+			data.Trace=snapshot.Trace;
 		}
 		if (null!==turn.Retrial.Error) {
-			parts.push(`[我前次執行的結果] 我還有 ${turn.Retrial.Left} 次嘗試機會。\n我遇到的錯誤：${turn.Retrial.Error}\n我記錄的日誌：${JSON.stringify(turn.Retrial.Logs)}\n我參照方法軌跡沿用已完成結果，接著處理尚待完成的部分。\n我前次輸出的程式碼：\n${turn.Retrial.Code??''}`);
+			data.Retry={Left:turn.Retrial.Left, Error:turn.Retrial.Error
+				, Logs:turn.Retrial.Logs, Code:turn.Retrial.Code};
 		}
+		parts.push(JSON.stringify(data));
 		options.systemInstruction=parts.join('\n\n');
 		return new Request(prompt, options);
 	};
