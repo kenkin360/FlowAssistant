@@ -66,6 +66,7 @@ var App=Function.extend(React.Component, function () {
 			component.forceUpdate();
 			let type=await new Resource.Module('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw');
 			$this.m_modules=type.Default;
+			$this.m_modules.Register('Modules', $this.m_modules);
 			$this.m_progress={File:'Modules.js', Completed:1, Total:0};
 			component.forceUpdate();
 			let loaded=await $this.m_modules.LoadBundle(import.meta.url, (progress) => {
