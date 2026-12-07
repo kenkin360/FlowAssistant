@@ -15,6 +15,9 @@ var Modules=Function.extend(Promise, function () {
 		})(function () {
 			let $this=_(this);
 			$this.m_instances=(Resource.Module.Default.GetInstances()).map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
+			if (undefined===$this.m_instances.find((entry) => entry[0]==='Modules')) {
+				$this.m_instances.push(['Modules', undefined, this]);
+			}
 			$this.m_versions=[];
 			$this.m_startup=null;
 			$this.m_resolve=resolve;
@@ -32,6 +35,7 @@ var Modules=Function.extend(Promise, function () {
 			instances.push([name, Resource.Module.Default.GetInstance(name), value]);
 		}
 		else {
+			instance[1]=Resource.Module.Default.GetInstance(name);
 			instance[2]=value;
 		}
 	};
