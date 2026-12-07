@@ -2,10 +2,13 @@ var Modules=Function.extend(Promise, function () {
 	var _=this(Modules);
 	Modules=_[Modules];
 
-	function Modules(name) {
+	function Modules(name, y) {
 		if (name instanceof Function) {
 			_['base'].call(this, name);
 			return;
+		}
+		if (y!==_) {
+			throw new Error('constructor is inaccessible');
 		}
 		let resolve;
 		let reject;
@@ -14,11 +17,8 @@ var Modules=Function.extend(Promise, function () {
 			reject=fail;
 		})(function () {
 			let $this=_(this);
-			$this.m_instances=(Resource.Module.Default.GetInstances()).map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
-			if (undefined===$this.m_instances.find((entry) => entry[0]==='Modules')) {
-				$this.m_instances.push(['Modules', undefined, this]);
-			}
-			$this.m_versions=[];
+			let resources=((Resource.Module).Default).GetInstances();
+			$this.m_instances=resources.map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
 			$this.m_startup=null;
 			$this.m_resolve=resolve;
 			$this.m_reject=reject;
@@ -26,7 +26,7 @@ var Modules=Function.extend(Promise, function () {
 	}
 
 	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
-	Modules.Default=new Modules();
+	Modules.Default=new Modules(undefined, _);
 
 	_['public'].Register=function (name, value) {
 		let instances=_(this).m_instances;
@@ -35,7 +35,6 @@ var Modules=Function.extend(Promise, function () {
 			instances.push([name, Resource.Module.Default.GetInstance(name), value]);
 		}
 		else {
-			instance[1]=Resource.Module.Default.GetInstance(name);
 			instance[2]=value;
 		}
 	};
@@ -50,10 +49,6 @@ var Modules=Function.extend(Promise, function () {
 		return Resource.Module.Default.GetInstances().filter((resource) => {
 			return instances.some((entry) => entry[1]===resource);
 		});
-	};
-
-	_['public'].GetStartup=function () {
-		return _(this).m_startup;
 	};
 
 	_['public'].LoadBundle=async function (hostUrl, onProgress) {
@@ -99,20 +94,24 @@ var Modules=Function.extend(Promise, function () {
 		return loaded;
 	};
 
-	_['public'].Initialize=function () {
+	_['public'].Initialize=async function () {
 		let $this=_(this);
 		if (null==$this.m_startup) {
 			$this.m_startup=(async () => {
-				await $this.Install({name:'ExecuteScript', source:Bundle.SourceUrl('extensions/ExecuteScript.js')});
-				await $this.Install({name:'DrawRectangle', source:Bundle.SourceUrl('extensions/DrawRectangle.js')});
-				await $this.Install({name:'Upscale', source:Bundle.SourceUrl('extensions/Upscale.js')});
+				for (let a=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=a.length; i-->0; ) {
+					try {
+						await this.Install({name:a[i], source:Bundle.SourceUrl('extensions/'+a[i]+'.js')});
+					}
+					catch (error) {
+						ThrowHelper.Throw(error);
+					}
+				}
 				$this.m_resolve();
 			})().catch((error) => {
 				$this.m_reject(error);
-				throw error;
 			});
 		}
-		return $this.m_startup;
+		return await this;
 	};
 
 	_['protected'].Unload=function (name) {
@@ -223,13 +222,12 @@ var Modules=Function.extend(Promise, function () {
 
 	_['public'].Invoke=async function (methodName, args, input) {
 		let parts=String(methodName).split('.');
-		await this.Initialize();
 		let target=this.Get(parts[0]);
 		return await target[parts[1]].call(target, args, input);
 	};
 
 	_['protected'].m_instances=null;
-	_['protected'].m_versions=null;
+	_['protected'].m_versions=[];
 	_['protected'].m_startup=null;
 	_['protected'].m_resolve=null;
 	_['protected'].m_reject=null;
