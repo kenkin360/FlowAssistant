@@ -20,7 +20,6 @@ var Workspace=Function.extend(ViewBase, function () {
 			, (value) => this.GetView('Editor')?.GetAttachment(value)??null
 			, undefined
 			, async (code, context) => {
-				await this.Modules.Initialize();
 				return ExecuteScript.Run({code: code, context: context});
 			});
 		this.Conversation.AddParticipant($this.m_assistant);
@@ -53,12 +52,6 @@ var Workspace=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Start=async function (language) {
-		try {
-			await this.Modules.Initialize();
-		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Module startup failed:');
-		}
 		return this.Conversation.Start(language);
 	};
 

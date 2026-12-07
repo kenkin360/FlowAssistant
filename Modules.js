@@ -1,32 +1,19 @@
-var Modules=Function.extend(Promise, function () {
+var Modules=Function.extend(Object, function () {
 	var _=this(Modules);
 	Modules=_[Modules];
 
-	function Modules(name, y) {
-		if (name instanceof Function) {
-			_['base'].call(this, name);
-			return;
-		}
+	function Modules(y) {
 		if (y!==_) {
 			throw new Error('constructor is inaccessible');
 		}
-		let resolve;
-		let reject;
-		_['base'].call(this, (done, fail) => {
-			resolve=done;
-			reject=fail;
-		})(function () {
-			let $this=_(this);
-			let resources=((Resource.Module).Default).GetInstances();
-			$this.m_instances=resources.map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
-			$this.m_startup=null;
-			$this.m_resolve=resolve;
-			$this.m_reject=reject;
-		});
+		_['base'].apply(this, arguments);
+		let $this=_(this);
+		let resources=((Resource.Module).Default).GetInstances();
+		$this.m_instances=resources.map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
 	}
 
 	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
-	Modules.Default=new Modules(undefined, _);
+	Modules.Default=new Modules(_);
 
 	_['public'].Register=function (name, value) {
 		let instances=_(this).m_instances;
@@ -95,23 +82,14 @@ var Modules=Function.extend(Promise, function () {
 	};
 
 	_['public'].Initialize=async function () {
-		let $this=_(this);
-		if (null==$this.m_startup) {
-			$this.m_startup=(async () => {
-				for (let a=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=a.length; i-->0; ) {
-					try {
-						await this.Install({name:a[i], source:Bundle.SourceUrl('extensions/'+a[i]+'.js')});
-					}
-					catch (error) {
-						ThrowHelper.Throw(error);
-					}
-				}
-				$this.m_resolve();
-			})().catch((error) => {
-				$this.m_reject(error);
-			});
+		for (let a=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=a.length; i-->0; ) {
+			try {
+				await this.Install({name:a[i], source:Bundle.SourceUrl('extensions/'+a[i]+'.js')});
+			}
+			catch (error) {
+				ThrowHelper.Throw(error);
+			}
 		}
-		return await this;
 	};
 
 	_['protected'].Unload=function (name) {
@@ -228,7 +206,4 @@ var Modules=Function.extend(Promise, function () {
 
 	_['protected'].m_instances=null;
 	_['protected'].m_versions=[];
-	_['protected'].m_startup=null;
-	_['protected'].m_resolve=null;
-	_['protected'].m_reject=null;
 });

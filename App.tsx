@@ -76,6 +76,7 @@ var App=Function.extend(React.Component, function () {
 				}
 				component.forceUpdate();
 			});
+			await $this.m_modules.Initialize();
 			await loaded.Workspace.Load($this.m_modules);
 			$this.m_renderer=loaded.Workspace;
 		}
