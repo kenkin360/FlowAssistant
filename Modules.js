@@ -23,6 +23,14 @@ var Modules=Function.extend(Object, function () {
 		return _(this).m_services.get(name);
 	};
 
+	_['public'].GetInstances=function () {
+		let resources=_(this).m_resources;
+		return Resource.Module.Default.GetInstances().filter((resource) => {
+			return (resource===Resource.Module.Default)
+				|| (resources.get(resource.GetName())===resource);
+		});
+	};
+
 	_['public'].GetStartup=function () {
 		return _(this).m_startup;
 	};
