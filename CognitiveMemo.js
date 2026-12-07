@@ -102,8 +102,12 @@ var CognitiveMemo=Function.extend(Object, function () {
 
 	_['public'].RecordInvocation=function (methodName, result, failed) {
 		let value;
+		let recorded=result;
+		if (true===Array.isArray(result)) {
+			recorded=result.map((entry) => entry instanceof (Resource.Module)?[entry.GetName(), entry.IsLoaded()]:entry);
+		}
 		try {
-			value=JSON.stringify(result);
+			value=JSON.stringify(recorded);
 		}
 		catch (error) {
 			value=String(result);
