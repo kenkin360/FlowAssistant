@@ -1,19 +1,29 @@
-var Modules=Function.extend(Object, function () {
+var Modules=Function.extend(Promise, function () {
 	var _=this(Modules);
 	Modules=_[Modules];
 
-	function Modules() {
-		_['base'].apply(this, arguments);
-		let $this=_(this);
-		$this.m_instances=[
-			['Modules', Resource.Module.Default.GetInstance('Modules'), this],
-			['Resource', Resource.Module.Default, Resource.Module.Default]
-		];
-		$this.m_versions=[];
-		$this.m_startup=null;
+	function Modules(name) {
+		if (name instanceof Function) {
+			_['base'].call(this, name);
+			return;
+		}
+		let resolve;
+		let reject;
+		_['base'].call(this, (done, fail) => {
+			resolve=done;
+			reject=fail;
+		})(function () {
+			let $this=_(this);
+			$this.m_instances=(Resource.Module.Default.GetInstances()).map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
+			$this.m_versions=[];
+			$this.m_startup=null;
+			$this.m_resolve=resolve;
+			$this.m_reject=reject;
+		});
 	}
 
 	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
+	Modules.Default=new Modules();
 
 	_['public'].Register=function (name, value) {
 		let instances=_(this).m_instances;
@@ -92,9 +102,10 @@ var Modules=Function.extend(Object, function () {
 				await $this.Install({name:'ExecuteScript', source:Bundle.SourceUrl('extensions/ExecuteScript.js')});
 				await $this.Install({name:'DrawRectangle', source:Bundle.SourceUrl('extensions/DrawRectangle.js')});
 				await $this.Install({name:'Upscale', source:Bundle.SourceUrl('extensions/Upscale.js')});
+				$this.m_resolve();
 			})().catch((error) => {
-				$this.m_startup=null;
-				ThrowHelper.Throw(error);
+				$this.m_reject(error);
+				throw error;
 			});
 		}
 		return $this.m_startup;
@@ -117,7 +128,7 @@ var Modules=Function.extend(Object, function () {
 	};
 
 	_['protected'].Load=async function (name, url, readyMember) {
-		let resource=new Resource.Module(name, url, readyMember);
+		let resource=new Resource.Module(name, url, readyMember, true);
 		let value=await resource;
 		let instances=_(this).m_instances;
 		let instance=instances.findLast((entry) => entry[0]===name);
@@ -208,7 +219,7 @@ var Modules=Function.extend(Object, function () {
 
 	_['public'].Invoke=async function (methodName, args, input) {
 		let parts=String(methodName).split('.');
-		await this.GetStartup();
+		await this.Initialize();
 		let target=this.Get(parts[0]);
 		return await target[parts[1]].call(target, args, input);
 	};
@@ -216,4 +227,6 @@ var Modules=Function.extend(Object, function () {
 	_['protected'].m_instances=null;
 	_['protected'].m_versions=null;
 	_['protected'].m_startup=null;
+	_['protected'].m_resolve=null;
+	_['protected'].m_reject=null;
 });
