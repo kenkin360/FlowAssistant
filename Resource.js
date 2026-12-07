@@ -3,7 +3,6 @@ import './Function.extend.js';
 var Resource=Function.extend(Promise, function () {
 	var _=this(Resource);
 	Resource=_[Resource];
-	var resourceMembers=_;
 
 	function Resource(name, url, readyMember) {
 		if (name instanceof Function) {
@@ -25,23 +24,130 @@ var Resource=Function.extend(Promise, function () {
 		});
 	}
 
+	_['public'].GetName=function () {
+		return _(this).m_name;
+	};
+
+	_['public'].GetSource=function () {
+		return _(this).m_source;
+	};
+
+	_['public'].SetSource=function (source) {
+		_(this).m_source=source;
+	};
+
+	_['public'].GetReadyMember=function () {
+		return _(this).m_readyMember;
+	};
+
+	_['public'].Start=async function (check, replace) {
+		let $this=_(this);
+		$this.m_timeout=setTimeout(() => $this.Finish(new Error('External resource initialization timed out')), 15e3);
+		try {
+			let response=await fetch($this.m_url);
+			if (false===response.ok) {
+				throw new Error('Failed to fetch external module: '+$this.m_url+' (HTTP '+response.status+')');
+			}
+			$this.m_source=new Blob([await response.blob()], {type:'text/javascript'});
+			if (true===$this.m_finished) {
+				return;
+			}
+			$this.m_objectUrl=URL.createObjectURL($this.m_source);
+			$this.Begin('script', check, true, true, $this.m_objectUrl, replace);
+		}
+		catch (error) {
+			$this.Finish(error);
+		}
+	};
+
+	_['protected'].Begin=function (tagName, loadHandler, check, append, sourceUrl, replace) {
+		let $this=_(this);
+		if ('undefined'===typeof document) {
+			$this.Finish(new Error('External resources require a browser environment'));
+			return null;
+		}
+		$this.m_loadHandler=loadHandler;
+		$this.m_errorHandler=$this.HandleError.bind($this);
+		$this.m_timeoutHandler=$this.HandleTimeout.bind($this);
+		if (null===$this.m_timeout) {
+			$this.m_timeout=setTimeout($this.m_timeoutHandler, 15e3);
+		}
+		if (true===check) {
+			$this.m_interval=setInterval(loadHandler, 50);
+			loadHandler();
+		}
+		if (true===$this.m_finished) {
+			return null;
+		}
+		let id=$this.m_name+'-loader';
+		$this.m_element=document.getElementById(id);
+		if ((true===replace)&&(null!=$this.m_element)) {
+			$this.m_element.remove();
+			$this.m_element=null;
+		}
+		if (null!=$this.m_element) {
+			$this.Watch();
+			return $this.m_element;
+		}
+		$this.m_element=document.createElement(tagName);
+		$this.m_created=true;
+		$this.m_element.id=id;
+		if ('async' in $this.m_element) {
+			$this.m_element.async=true;
+		}
+		$this.Watch();
+		$this.m_element.src=undefined===sourceUrl?$this.m_url:sourceUrl;
+		if (true===append) {
+			try {
+				(document.head??document.body??document.documentElement).appendChild($this.m_element);
+			}
+			catch (error) {
+				$this.Finish(error);
+			}
+		}
+		return $this.m_element;
+	};
+
+	_['protected'].Watch=function () {
+		let $this=_(this);
+		$this.m_element.addEventListener('load', $this.m_loadHandler);
+		$this.m_element.addEventListener('error', $this.m_errorHandler);
+	};
+
+	_['protected'].HandleError=function () {
+		_(this).Finish(new Error('Failed to load external resource'));
+	};
+
+	_['protected'].HandleTimeout=function () {
+		_(this).Finish(new Error('External resource initialization timed out'));
+	};
+
+	_['protected'].IsFinished=function () {
+		return true===_(this).m_finished;
+	};
+
+	_['protected'].GetElement=function () {
+		return _(this).m_element;
+	};
+
 	_['protected'].Finish=function (error, value) {
 		let $this=_(this);
 		if (true===$this.m_finished) {
 			return;
 		}
 		$this.m_finished=true;
+		clearInterval($this.m_interval);
 		clearTimeout($this.m_timeout);
 		if (null!==$this.m_objectUrl) {
 			URL.revokeObjectURL($this.m_objectUrl);
 			$this.m_objectUrl=null;
 		}
 		if (null!=$this.m_element) {
-			$this.m_element.onload=null;
-			$this.m_element.onerror=null;
+			$this.m_element.removeEventListener('load', $this.m_loadHandler);
+			$this.m_element.removeEventListener('error', $this.m_errorHandler);
 		}
 		if (null!=error) {
-			if (null!=$this.m_element) {
+			if ((true===$this.m_created)&&(null!=$this.m_element)) {
 				$this.m_element.remove();
 			}
 			$this.m_reject(error);
@@ -56,32 +162,35 @@ var Resource=Function.extend(Promise, function () {
 	_['protected'].m_readyMember=null;
 	_['protected'].m_resolve=null;
 	_['protected'].m_reject=null;
-	_['protected'].m_element=null;
-	_['protected'].m_finished=false;
-	_['protected'].m_timeout=null;
-	_['protected'].m_source=null;
-	_['protected'].m_objectUrl=null;
-	_['protected'].m_previous=undefined;
-	_['protected'].m_value=undefined;
+
+	_['private'].m_element=null;
+	_['private'].m_created=false;
+	_['private'].m_finished=false;
+	_['private'].m_interval=null;
+	_['private'].m_timeout=null;
+	_['private'].m_loadHandler=null;
+	_['private'].m_errorHandler=null;
+	_['private'].m_timeoutHandler=null;
+	_['private'].m_source=null;
+	_['private'].m_objectUrl=null;
 
 	var Module=Function.extend(Resource, function () {
 		var _=this(Module);
 		Module=_[Module];
 
-		function Module(name, url, readyMember) {
+		function Module(name, url, readyMember, replace) {
 			if (name instanceof Function) {
 				_['base'].apply(this, arguments);
 				return;
 			}
 			_['base'].apply(this, arguments)(function () {
 				let $this=_(this);
-				let resource=resourceMembers(this);
-				resource.m_previous=globalThis[name];
-				if (undefined!==Module.Default) {
-					Module.Default.Register(this);
-				}
+				$this.m_previous=true===replace?globalThis[name]:undefined;
 				if (url instanceof Blob) {
-					resource.m_source=url;
+					this.SetSource(url);
+					if (undefined!==Module.Default) {
+						Module.Default.Register(this);
+					}
 					$this.Finish(null, null);
 					return;
 				}
@@ -89,32 +198,16 @@ var Resource=Function.extend(Promise, function () {
 					$this.Finish(null, null);
 					return;
 				}
-				this.Start();
+				this.Start(() => $this.Check(this), replace);
 			});
 		}
 
-		_['public'].GetName=function () {
-			return resourceMembers(this).m_name;
-		};
-
-		_['public'].GetSource=function () {
-			return resourceMembers(this).m_source;
-		};
-
-		_['public'].GetReadyMember=function () {
-			return resourceMembers(this).m_readyMember;
-		};
-
 		_['public'].GetValue=function () {
-			return resourceMembers(this).m_value;
-		};
-
-		_['public'].SetSource=function (source) {
-			resourceMembers(this).m_source=source;
+			return _(this).m_value;
 		};
 
 		_['public'].IsLoaded=function () {
-			return (this===Module.Default)||(undefined!==resourceMembers(this).m_value);
+			return (this===Module.Default)||(undefined!==_(this).m_value);
 		};
 
 		_['public'].Register=function (resource) {
@@ -147,6 +240,10 @@ var Resource=Function.extend(Promise, function () {
 			}
 		};
 
+		_['public'].List=function () {
+			return _(this).m_instances.map((entry) => entry.GetName());
+		};
+
 		_['public'].Read=async function (name) {
 			let resource=name instanceof Module?name:this.GetInstance(name);
 			if (undefined===resource) {
@@ -160,63 +257,50 @@ var Resource=Function.extend(Promise, function () {
 			return source.text();
 		};
 
-		_['public'].Start=async function () {
+		_['protected'].Check=async function (instance) {
 			let $this=_(this);
-			let resource=resourceMembers(this);
-			resource.m_timeout=setTimeout(() => $this.Finish(new Error('External resource initialization timed out')), 15e3);
-			try {
-				let response=await fetch(resource.m_url);
-				if (false===response.ok) {
-					throw new Error('Failed to fetch external module: '+resource.m_url+' (HTTP '+response.status+')');
-				}
-				resource.m_source=new Blob([await response.blob()], {type:'text/javascript'});
-				if (true===resource.m_finished) {
+			if (true===$this.IsFinished()) {
+				return;
+			}
+			let value=$this.m_resolved??globalThis[instance.GetName()];
+			if ((null!=value)&&(value.then instanceof Function)) {
+				if (value===$this.m_pending) {
 					return;
 				}
-				resource.m_objectUrl=URL.createObjectURL(resource.m_source);
-				let element=document.createElement('script');
-				resource.m_element=element;
-				element.id=resource.m_name+'-loader';
-				element.async=true;
-				element.onload=async () => {
-					try {
-						let ready=await $this.Check(globalThis[resource.m_name]);
-						if (true===resource.m_finished) {
-							return;
-						}
-						$this.Finish(null, ready);
-					}
-					catch (error) {
-						$this.Finish(error);
-					}
-				};
-				element.onerror=() => $this.Finish(new Error('Failed to load external module: '+resource.m_name));
-				element.src=resource.m_objectUrl;
-				(document.head??document.body??document.documentElement).appendChild(element);
+				$this.m_pending=value;
+				try {
+					$this.m_resolved=await value;
+				}
+				catch (error) {
+					$this.Finish(error);
+					return;
+				}
+				if ($this.m_pending===value) {
+					$this.m_pending=null;
+					await $this.Check(instance);
+				}
+				return;
 			}
-			catch (error) {
-				$this.Finish(error);
+			if (value===$this.m_previous) {
+				return;
 			}
-		};
-
-		_['protected'].Check=async function (value) {
-			let resource=resourceMembers(this);
-			if (value===resource.m_previous) {
-				throw new Error('Module did not define a new value: '+resource.m_name);
+			let readyMember=instance.GetReadyMember();
+			if ((null!=value)&&((undefined===readyMember)||(null!=value[readyMember]))) {
+				$this.m_value=value;
+				Module.Default.Register(instance);
+				$this.Finish(null, value);
 			}
-			let ready=await value;
-			if ((null==ready)||((undefined!==resource.m_readyMember)&&(null==ready[resource.m_readyMember]))) {
-				throw new Error('Module did not expose a ready value: '+resource.m_name);
-			}
-			resource.m_value=value;
-			return ready;
 		};
 
 		_['protected'].m_instances=null;
+		_['protected'].m_pending=null;
+		_['protected'].m_resolved=null;
+		_['protected'].m_previous=undefined;
+		_['protected'].m_value=undefined;
 
 		Module.Default=new Module('Resource');
 		_(Module.Default).m_instances=[Module.Default];
-		resourceMembers(Module.Default).m_value=Resource;
+		_(Module.Default).m_value=Resource;
 	});
 
 	var Picture=Function.extend(Resource, function () {
@@ -233,26 +317,34 @@ var Resource=Function.extend(Promise, function () {
 			});
 		}
 
-		_['public'].Start=async function () {
+		_['public'].Start=function () {
 			let $this=_(this);
-			let resource=resourceMembers(this);
-			resource.m_timeout=setTimeout(() => $this.Finish(new Error('External resource initialization timed out')), 15e3);
+			let loadHandler=$this.Complete.bind($this);
+			let element=$this.Begin('img', loadHandler, false, false);
+			if ((null!=element)&&(true===element.complete)) {
+				loadHandler();
+			}
+		};
+
+		_['protected'].Complete=async function () {
+			let $this=_(this);
+			if (true===$this.IsFinished()) {
+				return;
+			}
+			let element=$this.GetElement();
 			try {
-				resource.m_element=document.createElement('img');
-				resource.m_element.id=resource.m_name+'-loader';
-				resource.m_element.src=resource.m_url;
-				await resource.m_element.decode();
-				if (true===resource.m_finished) {
-					return;
+				if (undefined!==element.decode) {
+					await element.decode();
 				}
-				if (0===resource.m_element.naturalWidth) {
+				if (0===element.naturalWidth) {
 					throw new Error('Failed to decode external picture');
 				}
-				$this.Finish(null, resource.m_element);
 			}
 			catch (error) {
 				$this.Finish(error);
+				return;
 			}
+			$this.Finish(null, element);
 		};
 
 	});
