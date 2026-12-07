@@ -11,6 +11,8 @@ var Modules=Function.extend(Object, function () {
 		$this.m_startup=null;
 		$this.m_services.set('Modules', this);
 		$this.m_services.set('Resource', Resource.Module.Default);
+		$this.m_resources.set('Modules', Resource.Module.Default.GetInstance('Modules'));
+		$this.m_resources.set('Resource', Resource.Module.Default);
 	}
 
 	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
@@ -26,8 +28,7 @@ var Modules=Function.extend(Object, function () {
 	_['public'].GetInstances=function () {
 		let resources=_(this).m_resources;
 		return Resource.Module.Default.GetInstances().filter((resource) => {
-			return (resource===Resource.Module.Default)
-				|| (resources.get(resource.GetName())===resource);
+			return resources.get(resource.GetName())===resource;
 		});
 	};
 
@@ -127,8 +128,8 @@ var Modules=Function.extend(Object, function () {
 
 	_['public'].Install=async function (args) {
 		let name=args.name;
-		if (name==='Resource') {
-			return 'Resource is loaded by the application and cannot be replaced at runtime.';
+		if ((name==='Resource')||(name==='Modules')) {
+			return `${name} is loaded by the application and cannot be replaced at runtime.`;
 		}
 		let existing=_(this).m_resources.get(name);
 		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
