@@ -5,30 +5,36 @@ var Modules=Function.extend(Object, function () {
 	function Modules() {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
-		$this.m_services=new Map();
-		$this.m_resources=new Map();
+		$this.m_instances=[
+			['Modules', Resource.Module.Default.GetInstance('Modules'), this],
+			['Resource', Resource.Module.Default, Resource.Module.Default]
+		];
 		$this.m_versions=[];
 		$this.m_startup=null;
-		$this.m_services.set('Modules', this);
-		$this.m_services.set('Resource', Resource.Module.Default);
-		$this.m_resources.set('Modules', Resource.Module.Default.GetInstance('Modules'));
-		$this.m_resources.set('Resource', Resource.Module.Default);
 	}
 
 	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
 
 	_['public'].Register=function (name, value) {
-		_(this).m_services.set(name, value);
+		let instances=_(this).m_instances;
+		let instance=instances.findLast((entry) => entry[0]===name);
+		if (undefined===instance) {
+			instances.push([name, Resource.Module.Default.GetInstance(name), value]);
+		}
+		else {
+			instance[2]=value;
+		}
 	};
 
 	_['public'].Get=function (name) {
-		return _(this).m_services.get(name);
+		let instance=_(this).m_instances.findLast((entry) => entry[0]===name);
+		return undefined===instance?undefined:instance[2];
 	};
 
 	_['public'].GetInstances=function () {
-		let resources=_(this).m_resources;
+		let instances=_(this).m_instances;
 		return Resource.Module.Default.GetInstances().filter((resource) => {
-			return resources.get(resource.GetName())===resource;
+			return instances.some((entry) => entry[1]===resource);
 		});
 	};
 
@@ -95,15 +101,17 @@ var Modules=Function.extend(Object, function () {
 	};
 
 	_['protected'].Unload=function (name) {
-		let value=_(this).m_services.get(name);
-		let resource=_(this).m_resources.get(name);
-		if (undefined!==value?.Dispose) {
-			value.Dispose();
-		}
-		_(this).m_services.delete(name);
-		_(this).m_resources.delete(name);
-		if (undefined!==resource) {
-			Resource.Module.Default.Remove(resource);
+		let instances=_(this).m_instances;
+		let index=instances.findIndex((entry) => entry[0]===name);
+		if (index>=0) {
+			let [, resource, value]=instances[index];
+			if (undefined!==value?.Dispose) {
+				value.Dispose();
+			}
+			instances.splice(index, 1);
+			if (undefined!==resource) {
+				Resource.Module.Default.Remove(resource);
+			}
 		}
 		globalThis[name]=undefined;
 	};
@@ -111,8 +119,15 @@ var Modules=Function.extend(Object, function () {
 	_['protected'].Load=async function (name, url, readyMember) {
 		let resource=new Resource.Module(name, url, readyMember);
 		let value=await resource;
-		_(this).m_resources.set(name, resource);
-		_(this).m_services.set(name, value);
+		let instances=_(this).m_instances;
+		let instance=instances.findLast((entry) => entry[0]===name);
+		if (undefined===instance) {
+			instances.push([name, resource, value]);
+		}
+		else {
+			instance[1]=resource;
+			instance[2]=value;
+		}
 		return value;
 	};
 
@@ -131,7 +146,8 @@ var Modules=Function.extend(Object, function () {
 		if ((name==='Resource')||(name==='Modules')) {
 			return `${name} is loaded by the application and cannot be replaced at runtime.`;
 		}
-		let existing=_(this).m_resources.get(name);
+		let instance=_(this).m_instances.findLast((entry) => entry[0]===name);
+		let existing=undefined===instance?undefined:instance[1];
 		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
 			return `Type was not loaded by Resource: ${name}`;
 		}
@@ -143,7 +159,7 @@ var Modules=Function.extend(Object, function () {
 		let previous=undefined===existing?null:existing.GetSource();
 		let previousReadyMember=undefined===existing?undefined:existing.GetReadyMember();
 		let previousValue=globalThis[name];
-		let previousService=_(this).m_services.get(name);
+		let previousService=undefined===instance?undefined:instance[2];
 		let source=args.source;
 		if ((args.sourceType==='javascript')||(args.sourceType==='js')||(args.sourceType==='text')) {
 			source=new Blob([source], {type:'text/javascript'});
@@ -193,12 +209,11 @@ var Modules=Function.extend(Object, function () {
 	_['public'].Invoke=async function (methodName, args, input) {
 		let parts=String(methodName).split('.');
 		await this.GetStartup();
-		let target=_(this).m_services.get(parts[0]);
+		let target=this.Get(parts[0]);
 		return await target[parts[1]].call(target, args, input);
 	};
 
-	_['protected'].m_services=null;
-	_['protected'].m_resources=null;
+	_['protected'].m_instances=null;
 	_['protected'].m_versions=null;
 	_['protected'].m_startup=null;
 });
