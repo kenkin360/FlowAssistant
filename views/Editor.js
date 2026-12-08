@@ -216,7 +216,7 @@ var Editor=Function.extend(ViewBase, function () {
 			value=await this.VideoService.Generate(args, selected);
 		}
 		else {
-			value=await this.props.Workspace.Modules.Invoke(name, args, input);
+			value=await this.props.Workspace.Modules.InvokeAsync(name, args, input);
 		}
 		value=await this.ImageService.CompleteInvocation(value, input, name);
 		let attachment=this.ImageService.GetAttachment(value);

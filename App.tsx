@@ -64,19 +64,22 @@ var App=Function.extend(React.Component, function () {
 		$this.m_progress={File:'Modules.js', Completed:0, Total:0};
 		try {
 			component.forceUpdate();
-			let type=await new Resource.Module('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw');
-			$this.m_modules=type.Default;
+			let resource=await Resource.Module.CreateAsync('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw');
+			$this.m_modules=resource.GetValue().Default;
 			$this.m_modules.Register('Modules', $this.m_modules);
 			$this.m_progress={File:'Modules.js', Completed:1, Total:0};
 			component.forceUpdate();
-			let loaded=await $this.m_modules.LoadBundle(import.meta.url, (progress) => {
+			await $this.m_modules.InstallAsync({name:'Bundle', source:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
+			$this.m_progress={File:'Bundle.js', Completed:2, Total:$this.m_modules.Get('Bundle').Config.length+2};
+			component.forceUpdate();
+			let loaded=await $this.m_modules.Get('Bundle').LoadAsync($this.m_modules, import.meta.url, (progress) => {
 				$this.m_progress=progress;
 				if ((progress.Key==='Modal')&&(null!=progress.Value)) {
 					$this.m_diagnosticsReady=true;
 				}
 				component.forceUpdate();
 			});
-			await $this.m_modules.Initialize();
+			await $this.m_modules.InitializeAsync();
 			await loaded.Workspace.Load($this.m_modules);
 			$this.m_renderer=loaded.Workspace;
 		}
