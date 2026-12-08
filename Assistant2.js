@@ -106,7 +106,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if (true===turn.Signal?.aborted) {
 			return null;
 		}
-		console.log('Assistant2 response:', raw);
+		console.log('Assistant2 response:', 'Code:', raw);
 		let code=Assistant2.StripCodeFence(raw);
 		let script=`
 			let ctx=Object.create(args.context);
