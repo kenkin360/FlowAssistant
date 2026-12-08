@@ -76,13 +76,45 @@ var Diagnostics=Function.extend(React.Component, function () {
 		}
 	};
 
+	_['protected'].RenderData=function (value, depth) {
+		if ((null===value)||(false===(value instanceof Object))) {
+			return React.createElement('pre', null, null===value?'null':String(value));
+		}
+		let keys=Object.keys(value);
+		let label=Array.isArray(value)?`Array (${value.length})`:`Object (${keys.length})`;
+		return React.createElement('details', {className:'ca-debug-tree', open:0===depth}
+			, React.createElement('summary', null, label)
+			, React.createElement('table', {className:'ca-debug-tree-table'}
+				, React.createElement('tbody', null, ...keys.map((key) => React.createElement('tr', {key:key}
+					, React.createElement('th', {className:'ca-debug-key'}, key)
+					, React.createElement('td', null, _(this).RenderData(value[key], depth+1)))))));
+	};
+
+	_['protected'].RenderField=function (value) {
+		let parsed;
+		try {
+			parsed=JSON.parse(value);
+		}
+		catch (error) {
+			return React.createElement('pre', null, value);
+		}
+		if ((null===parsed)||(false===(parsed instanceof Object))) {
+			return React.createElement('pre', null, value);
+		}
+		return React.createElement('div', null
+			, _(this).RenderData(parsed, 0)
+			, React.createElement('details', {className:'ca-debug-raw'}
+				, React.createElement('summary', null, 'Raw JSON')
+				, React.createElement('pre', null, value)));
+	};
+
 	_['public'].render=function () {
 		if (false===this.state.Opened) {
 			return null;
 		}
 		let $this=_(this);
 		return React.createElement('div', {className: 'ca-window', 'data-role': 'debug-window', style: {pointerEvents: 'auto'}}
-			, React.createElement('style', null, '.ca-diagnostics-host .ca-window>div{display:flex;flex-direction:column;overflow:hidden;border:1px solid #263248;border-radius:11px;background:#090e19;box-shadow:0 20px 60px #0009}.ca-diagnostics-host .ca-window>div>div:nth-child(2){flex:1;min-height:0;min-width:0;overflow:hidden}.ca-diagnostics-host .ca-window [data-modal-header]{height:32px;min-height:32px;display:flex;align-items:center;justify-content:space-between;background:#101828;border-bottom:1px solid #263248;cursor:move;user-select:none}.ca-diagnostics-host .ca-window [data-modal-header] button{height:100%;padding:0 12px;border:0;border-radius:0;background:transparent;color:#dbe4f4}.ca-diagnostics-host .ca-debug-entry{width:100%;margin:0 0 12px;border:1px solid #35445b;border-collapse:collapse;table-layout:fixed;font:12px/1.5 monospace}.ca-diagnostics-host .ca-debug-entry th,.ca-diagnostics-host .ca-debug-entry td{border:1px solid #263248;padding:6px 8px;text-align:left;vertical-align:top}.ca-diagnostics-host .ca-debug-entry thead{background:#17243a}.ca-diagnostics-host .ca-debug-entry .ca-debug-key{width:120px;color:#9ba8bc;overflow-wrap:anywhere}.ca-diagnostics-host .ca-debug-entry pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.ca-diagnostics-host .ca-debug-entry button{padding:3px 8px}')
+			, React.createElement('style', null, '.ca-diagnostics-host .ca-window>div{display:flex;flex-direction:column;overflow:hidden;border:1px solid #263248;border-radius:11px;background:#090e19;box-shadow:0 20px 60px #0009}.ca-diagnostics-host .ca-window>div>div:nth-child(2){flex:1;min-height:0;min-width:0;overflow:hidden}.ca-diagnostics-host .ca-window [data-modal-header]{height:32px;min-height:32px;display:flex;align-items:center;justify-content:space-between;background:#101828;border-bottom:1px solid #263248;cursor:move;user-select:none}.ca-diagnostics-host .ca-window [data-modal-header] button{height:100%;padding:0 12px;border:0;border-radius:0;background:transparent;color:#dbe4f4}.ca-diagnostics-host .ca-debug-entry{width:100%;margin:0 0 12px;border:1px solid #35445b;border-collapse:collapse;table-layout:fixed;font:12px/1.5 monospace}.ca-diagnostics-host .ca-debug-entry th,.ca-diagnostics-host .ca-debug-entry td{border:1px solid #263248;padding:6px 8px;text-align:left;vertical-align:top}.ca-diagnostics-host .ca-debug-entry thead{background:#17243a}.ca-diagnostics-host .ca-debug-entry .ca-debug-key{width:120px;color:#9ba8bc;overflow-wrap:anywhere}.ca-diagnostics-host .ca-debug-entry pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.ca-diagnostics-host .ca-debug-entry button{padding:3px 8px}.ca-diagnostics-host .ca-debug-tree-table{width:100%;margin-top:6px;border-collapse:collapse;table-layout:fixed}.ca-diagnostics-host .ca-debug-tree summary,.ca-diagnostics-host .ca-debug-raw summary{cursor:pointer;color:#9dc5ff}.ca-diagnostics-host .ca-debug-raw{margin-top:8px}')
 			, React.createElement(Modal, {
 				title: 'Debug'
 				, defaultSize: {width: Math.min(900, window.innerWidth), height: Math.min(600, window.innerHeight)}
@@ -104,7 +136,7 @@ var Diagnostics=Function.extend(React.Component, function () {
 				}, 'Copy'))))
 				, React.createElement('tbody', null, ...entry[2].map((field, position) => React.createElement('tr', {key:position}
 					, React.createElement('th', {className:'ca-debug-key'}, field[0])
-					, React.createElement('td', {colSpan:2}, React.createElement('pre', null, field[1]))))))))));
+					, React.createElement('td', {colSpan:2}, $this.RenderField(field[1]))))))))));
 	};
 
 	_['protected'].m_unsubscribe=null;
