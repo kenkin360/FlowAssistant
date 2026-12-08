@@ -14,7 +14,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_assistant=new Assistant2(
 			(name, args, previous) => {
 				let editor=this.GetView('Editor');
-				return null==editor?this.Modules.Invoke(name, args, previous):editor.Invoke(name, args, previous);
+				return null==editor?this.Modules.InvokeAsync(name, args, previous):editor.Invoke(name, args, previous);
 			}
 			, () => this.GetView('Editor')?.GetActiveMedia()??null
 			, (value) => this.GetView('Editor')?.GetAttachment(value)??null
@@ -74,7 +74,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		Workspace.Loaded=[];
 		for (let name of Workspace.Views) {
 			try {
-				await modules.Install({name:name, source:Bundle.SourceUrl(`views/${name}.js`)});
+				await modules.InstallAsync({name:name, source:Bundle.SourceUrl(`views/${name}.js`)});
 				Workspace.Loaded.push(modules.Get(name));
 			}
 			catch (error) {

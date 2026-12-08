@@ -1,90 +1,38 @@
-var Modules=Function.extend(Object, function () {
+var Modules=Function.extend(Object, function() {
 	var _=this(Modules);
 	Modules=_[Modules];
 
-	function Modules(y) {
-		if (y!==_) {
-			throw new Error('constructor is inaccessible');
-		}
+	function Modules() {
 		_['base'].apply(this, arguments);
-		let $this=_(this);
-		let resources=((Resource.Module).Default).GetInstances();
-		$this.m_instances=resources.map((resource) => [resource.GetName(), resource, 'Modules'===resource.GetName()?this:resource]);
+		_(this).m_versions=[];
 	}
 
-	Modules.BundleUrl='https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw';
-	Modules.Default=new Modules(_);
+	Modules.Default=new Modules();
 
-	_['public'].Register=function (name, value) {
-		let instances=_(this).m_instances;
-		let instance=instances.findLast((entry) => entry[0]===name);
-		if (undefined===instance) {
-			instances.push([name, Resource.Module.Default.GetInstance(name), value]);
+	_['public'].Register=function(name, value) {
+		let resource=Resource.Module.Default.GetInstance(name);
+		if (undefined===resource) {
+			throw new Error('Module not found: '+name);
 		}
-		else {
-			instance[2]=value;
-		}
+		resource.SetValue(value);
 	};
 
-	_['public'].Get=function (name) {
-		let instance=_(this).m_instances.findLast((entry) => entry[0]===name);
-		return undefined===instance?undefined:instance[2];
+	_['public'].Get=function(name) {
+		return Resource.Module.Default.GetInstance(name)?.GetValue();
 	};
 
-	_['public'].GetInstances=function () {
-		let instances=_(this).m_instances;
-		return Resource.Module.Default.GetInstances().filter((resource) => {
-			return instances.some((entry) => entry[1]===resource);
-		});
+	_['public'].GetInstances=function() {
+		return Resource.Module.Default.GetInstances().filter((resource) => resource.IsLoaded());
 	};
 
-	_['public'].LoadBundle=async function (hostUrl, onProgress) {
-		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:1, Total:0, Value:null, Error:null});
-		await this.Install({name:'Bundle', source:Modules.BundleUrl});
-		let bundle=this.Get('Bundle');
-		let total=bundle.Config.length+2;
-		onProgress?.({Key:'Bundle', File:'Bundle.js', Completed:2, Total:total, Value:bundle, Error:null});
-		let loaded={};
-		let completed=2;
-		for (let i=bundle.Config.length; i-->0; ) {
-			let [name, url, readyMember]=bundle.Config[i];
-			let progress={Key:name, File:url.split(/[?#]/)[0].split('/').pop(), Completed:completed, Total:total, Value:null, Error:null};
-			onProgress?.(progress);
+	_['public'].ReadAsync=function(name) {
+		return Resource.Module.Default.ReadAsync(name);
+	};
+
+	_['public'].InitializeAsync=async function() {
+		for (let names=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=names.length; 0<i--; ) {
 			try {
-				await this.Install({name:name, source:url, readyMember:readyMember});
-				loaded[name]=this.Get(name);
-				completed++;
-				onProgress?.({...progress, Completed:completed, Value:loaded[name]});
-			}
-			catch (error) {
-				onProgress?.({...progress, Error:error});
-				if (typeof ThrowHelper==='undefined') {
-					throw error;
-				}
-				ThrowHelper.Throw(error);
-			}
-		}
-		try {
-			let sources=await loaded.SourceHelper.Parse(hostUrl);
-			for (let [name, source] of sources) {
-				if ((name==='Resource')||(name.split('/').at(-1)==='Resource.js')) {
-					Resource.Module.Default.SetSource(source);
-				}
-				else {
-					Resource.Module.Default.AddSource(name, source);
-				}
-			}
-		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Unable to read compiled source:');
-		}
-		return loaded;
-	};
-
-	_['public'].Initialize=async function () {
-		for (let a=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=a.length; i-->0; ) {
-			try {
-				await this.Install({name:a[i], source:Bundle.SourceUrl('extensions/'+a[i]+'.js')});
+				await this.InstallAsync({name:names[i], source:Bundle.SourceUrl('extensions/'+names[i]+'.js')});
 			}
 			catch (error) {
 				ThrowHelper.Throw(error);
@@ -92,89 +40,81 @@ var Modules=Function.extend(Object, function () {
 		}
 	};
 
-	_['protected'].Unload=function (name) {
-		let instances=_(this).m_instances;
-		let index=instances.findIndex((entry) => entry[0]===name);
-		if (index>=0) {
-			let [, resource, value]=instances[index];
-			if (undefined!==value?.Dispose) {
-				value.Dispose();
+	_['protected'].Unload=function(name) {
+		let resource=Resource.Module.Default.GetInstance(name);
+		if (undefined!==resource) {
+			if (resource.GetValue()!==globalThis[name]) {
+				resource.GetValue()?.Dispose?.();
 			}
-			instances.splice(index, 1);
-			if (undefined!==resource) {
-				Resource.Module.Default.Remove(resource);
-			}
+			resource.Dispose();
+			Resource.Module.Default.Remove(resource);
 		}
 		globalThis[name]=undefined;
 	};
 
-	_['protected'].Load=async function (name, url, readyMember) {
-		let resource=new Resource.Module(name, url, readyMember, true);
-		let value=await resource;
-		let instances=_(this).m_instances;
-		let instance=instances.findLast((entry) => entry[0]===name);
-		if (undefined===instance) {
-			instances.push([name, resource, value]);
-		}
-		else {
-			instance[1]=resource;
-			instance[2]=value;
-		}
-		return value;
-	};
-
-	_['protected'].LoadSource=async function (name, source, readyMember) {
-		let url=URL.createObjectURL(source);
+	_['protected'].LoadAsync=async function(name, source) {
+		let url=source instanceof Blob?URL.createObjectURL(source):source;
 		try {
-			return await _(this).Load(name, url, readyMember);
+			return await Resource.Module.CreateAsync(name, url);
 		}
 		finally {
-			URL.revokeObjectURL(url);
+			if (source instanceof Blob) {
+				URL.revokeObjectURL(url);
+			}
 		}
 	};
 
-	_['public'].Install=async function (args) {
-		let name=args.name;
+	_['protected'].GetInstallError=function(name) {
 		if ((name==='Resource')||(name==='Modules')) {
-			return `${name} is loaded by the application and cannot be replaced at runtime.`;
+			return name+' is loaded by the application and cannot be replaced at runtime.';
 		}
-		let instance=_(this).m_instances.findLast((entry) => entry[0]===name);
-		let existing=undefined===instance?undefined:instance[1];
-		if ((undefined!==existing)&&(false===existing.IsLoaded())) {
-			return `Type was not loaded by Resource: ${name}`;
-		}
-		if (undefined===existing) {
-			if (undefined!==globalThis[name]) {
-				return `Type was not loaded by Resource: ${name}`;
+		let existing=Resource.Module.Default.GetInstance(name);
+		if (undefined!==existing) {
+			if (false===existing.IsLoaded()) {
+				return 'Type was not loaded by Resource: '+name;
 			}
 		}
-		let previous=undefined===existing?null:existing.GetSource();
-		let previousReadyMember=undefined===existing?undefined:existing.GetReadyMember();
+		else if (undefined!==globalThis[name]) {
+			return 'Type was not loaded by Resource: '+name;
+		}
+		return null;
+	};
+
+	_['protected'].ReplaceAsync=async function(name, source, existing) {
+		let previousService=existing?.GetValue();
 		let previousValue=globalThis[name];
-		let previousService=undefined===instance?undefined:instance[2];
+		await _(this).LoadAsync(name, source);
+		if (previousService!==previousValue) {
+			previousService?.Dispose?.();
+		}
+		existing?.Dispose();
+		if (undefined!==existing) {
+			Resource.Module.Default.Remove(existing);
+		}
+	};
+
+	_['public'].InstallAsync=async function(args) {
+		let name=args.name;
+		let problem=_(this).GetInstallError(name);
+		if (null!=problem) {
+			return problem;
+		}
+		let existing=Resource.Module.Default.GetInstance(name);
+		let previous=existing?.GetSource();
+		let previousValue=globalThis[name];
 		let source=args.source;
 		if ((args.sourceType==='javascript')||(args.sourceType==='js')||(args.sourceType==='text')) {
 			source=new Blob([source], {type:'text/javascript'});
 		}
 		try {
-			if (source instanceof Blob) {
-				await _(this).LoadSource(name, source, args.readyMember);
-			}
-			else {
-				await _(this).Load(name, source, args.readyMember);
-			}
-			if (undefined!==existing) {
-				if (undefined!==previousService?.Dispose) {
-					previousService.Dispose();
-				}
-			}
-			_(this).m_versions.push([name, previous, previousReadyMember]);
-			return `${name} loaded. Reversible installations: ${_(this).m_versions.length}.`;
+			await _(this).ReplaceAsync(name, source, existing);
+			_(this).m_versions.push([name, previous]);
+			return name+' loaded. Reversible installations: '+_(this).m_versions.length+'.';
 		}
 		catch (error) {
 			if (previousValue!==globalThis[name]) {
 				if (null!=previous) {
-					await _(this).LoadSource(name, previous, previousReadyMember);
+					await _(this).LoadAsync(name, previous);
 				}
 				else {
 					_(this).Unload(name);
@@ -184,26 +124,25 @@ var Modules=Function.extend(Object, function () {
 		}
 	};
 
-	_['public'].Rollback=async function () {
+	_['public'].RollbackAsync=async function() {
 		let version=_(this).m_versions.at(-1);
 		if (undefined===version) {
 			return 'No module installation to restore.';
 		}
-		let [name, previous, previousReadyMember]=version;
+		let [name, previous]=version;
 		_(this).Unload(name);
 		if (null!=previous) {
-			await _(this).LoadSource(name, previous, previousReadyMember);
+			await _(this).LoadAsync(name, previous);
 		}
 		_(this).m_versions.pop();
-		return `Restored ${name}. Reversible installations: ${_(this).m_versions.length}.`;
+		return 'Restored '+name+'. Reversible installations: '+_(this).m_versions.length+'.';
 	};
 
-	_['public'].Invoke=async function (methodName, args, input) {
+	_['public'].InvokeAsync=async function(methodName, args, input) {
 		let parts=String(methodName).split('.');
 		let target=this.Get(parts[0]);
 		return await target[parts[1]].call(target, args, input);
 	};
 
-	_['protected'].m_instances=null;
-	_['protected'].m_versions=[];
+	_['protected'].m_versions=null;
 });

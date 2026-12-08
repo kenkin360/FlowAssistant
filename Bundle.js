@@ -10,6 +10,39 @@ var Bundle=Function.extend(Function, function () {
 		return `https://esm.sh/gh/kenkin360/FlowAssistant/${path}?raw`;
 	};
 
+	Bundle.LoadAsync=async function(modules, hostUrl, onProgress) {
+		let loaded={};
+		let completed=2;
+		let total=Bundle.Config.length+2;
+		for (let i=Bundle.Config.length; 0<i--; ) {
+			let [name, url]=Bundle.Config[i];
+			let progress={Key:name, File:url.split(/[?#]/)[0].split('/').pop(), Completed:completed, Total:total, Value:null, Error:null};
+			onProgress?.(progress);
+			await modules.InstallAsync({name:name, source:url});
+			loaded[name]=modules.Get(name);
+			onProgress?.({...progress, Completed:++completed, Value:loaded[name]});
+		}
+		await Bundle.RegisterSourcesAsync(hostUrl);
+		return loaded;
+	};
+
+	Bundle.RegisterSourcesAsync=async function(hostUrl) {
+		try {
+			let sources=await SourceHelper.Parse(hostUrl);
+			for (let [name, source] of sources) {
+				if ((name==='Resource')||(name.split('/').at(-1)==='Resource.js')) {
+					Resource.Module.Default.SetSource(source);
+				}
+				else {
+					Resource.Module.Default.AddSource(name, source);
+				}
+			}
+		}
+		catch (error) {
+			ThrowHelper.Report(error, 'Unable to read compiled source:');
+		}
+	};
+
 	Bundle.Config=[
 		['Workspace', Bundle.SourceUrl('views/Workspace.js')]
 		, ['ViewBase', Bundle.SourceUrl('views/ViewBase.js')]
@@ -27,7 +60,7 @@ var Bundle=Function.extend(Function, function () {
 		, ['Assistant', Bundle.SourceUrl('Assistant.js')]
 		, ['Participant', Bundle.SourceUrl('Participant.js')]
 		, ['Dimensions', Bundle.SourceUrl('models/Dimensions.js')]
-		, ['cv', 'https://esm.sh/gh/TechStark/opencv-js/dist/opencv.js?raw', 'Mat']
+		, ['cv', 'https://esm.sh/gh/TechStark/opencv-js/dist/opencv.js?raw']
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
