@@ -286,9 +286,6 @@ var Resource=Function.extend(Promise, function () {
 			}
 			let readyMember=instance.GetReadyMember();
 			if ((null!=value)&&((undefined===readyMember)||(null!=value[readyMember]))) {
-				if (value!==globalThis[instance.GetName()]) {
-					globalThis[instance.GetName()]=value;
-				}
 				$this.m_value=value;
 				Module.Default.Register(instance);
 				$this.Finish(null, value);
