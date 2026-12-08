@@ -57,7 +57,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {Reply, Attachment}。系統預設完成這一次執行。
 我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.Next(結果)。我可根據後續取得的結果調整計畫。
 我規劃時會預測每個步驟可能直接失敗的情形，並在計畫中保留可行的處理路徑，使後續的我能依實際結果繼續完成目標。
-我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。
+我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。程式碼是同步函式的本體，最外層不得使用 await；非同步呼叫應回傳 Promise，並以 then 或 catch 接續，系統會等待回傳值。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
 我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key)、ctx.Memo.Context.Select({RecentCount, ArchiveIds}) 保存我選擇的資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，並可使用 ctx.Log(...)、ctx.Budget.RetriesLeft、ctx.Control.SetRetriesLeft(n) 與 ctx.Signal。
 `;
 	};
