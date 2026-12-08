@@ -125,14 +125,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		`;
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
-		console.debug('Assistant2 ctx:', 'Context:', context
-			, 'Attachment:', context.Attachment, 'Signal:', context.Signal
-			, 'Budget:', context.Budget, 'Plan:', turn.Plan, 'Memo:', context.Memo.Snapshot()
-			, 'Archive count:', context.Archive.Count
-			, 'Context members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context))
-			, 'Memo members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Memo))
-			, 'Archive members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Archive))
-			, 'Control members:', Object.getOwnPropertyNames(Object.getPrototypeOf(context.Control)));
 		try {
 			let execution=await $this.m_runScript(script, context);
 			if (true===turn.Signal?.aborted) {
