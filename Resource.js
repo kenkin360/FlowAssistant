@@ -118,10 +118,7 @@ var Resource=Function.extend(Object, function() {
 		};
 
 		_['public'].Register=function(resource) {
-			let instances=_(this).m_instances;
-			if (false===instances.includes(resource)) {
-				instances.push(resource);
-			}
+			_(this).m_instances.push(resource);
 		};
 
 		_['public'].GetInstances=function() {
