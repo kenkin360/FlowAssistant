@@ -204,7 +204,7 @@ var Diagnostics=Function.extend(React.Component, function () {
 					}
 				}
 				else {
-					fields.push([`Argument ${index+1}`, this.Format(value)]);
+					fields.push([index===1?'Data':`Argument ${index+1}`, this.Format(value)]);
 				}
 			}
 			$this.m_entries.push([new Date().toLocaleTimeString(), level, fields]);
