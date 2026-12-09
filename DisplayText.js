@@ -48,8 +48,6 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 		, input: 'Write a message…'
 		, send: 'Send'
 		, stop: 'Stop'
-		, you: 'You'
-		, agent: 'Assistant'
 		, promptDraft: 'Combined prompt draft: '
 		, copy: 'Copy'
 		, thinking: 'Thinking…'

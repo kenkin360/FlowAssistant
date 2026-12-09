@@ -152,7 +152,7 @@ var Editor=Function.extend(ViewBase, function () {
 		}
 		if (media.length>0) {
 			let conversation=this.props.Workspace.Conversation;
-			conversation.ReportResult(conversation.GetParticipant(), 'Media selected', media.at(-1));
+			conversation.ReportResult(this.props.Workspace.TargetParticipant, 'Media selected', media.at(-1));
 		}
 		return media;
 	};
@@ -162,7 +162,7 @@ var Editor=Function.extend(ViewBase, function () {
 		if (null!=image) {
 			this.AddMedia(image);
 			let conversation=this.props.Workspace.Conversation;
-			conversation.ReportResult(conversation.GetParticipant(), 'Camera image captured', image);
+			conversation.ReportResult(this.props.Workspace.TargetParticipant, 'Camera image captured', image);
 		}
 		return image;
 	};
@@ -178,7 +178,7 @@ var Editor=Function.extend(ViewBase, function () {
 			let image=await this.ImageService.Generate(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
 			this.AddMedia(image);
 			let conversation=this.props.Workspace.Conversation;
-			conversation.ReportResult(conversation.GetParticipant(), `Image generation completed: ${request.Prompt}`, image);
+			conversation.ReportResult(this.props.Workspace.TargetParticipant, `Image generation completed: ${request.Prompt}`, image);
 			return image;
 		}
 		finally {

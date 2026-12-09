@@ -27,37 +27,33 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 `;
 	};
 
-	_['public'].Process=function (message, messages, turn, reply) {
+	_['public'].Process=function (message, messages, turn, post) {
 		let context=new ContextRecord('conversation', message, messages);
-		return this.Consult(context, turn, reply
-			, (response, result) => reply(response, _(this).m_attachment(result)));
+		return this.Consult(context, turn, post);
 	};
 
-	_['public'].Start=function () {
-		return Promise.resolve();
-	};
-
-	_['public'].Notify=function (event, value, messages, turn, reply, complete) {
+	_['public'].Notify=function (event, value, messages, turn, post) {
 		if (null==value) {
-			return Promise.resolve();
+			return;
 		}
 		let context=new ContextRecord('notification', null, messages);
 		context.Event=event;
 		context.Value=value;
-		return this.Consult(context, turn, reply, complete);
+		return this.Consult(context, turn, post);
 	};
 
-	_['public'].Consult=function (context, turn, reply, complete) {
+	_['public'].Consult=function (context, turn, post) {
 		_(this).m_memo.BeginTurn();
-		return _(this).Resolve(new TurnState(context, turn?.signal??null, reply, complete));
+		return _(this).Resolve(new TurnState(context, turn?.signal??null
+			, (text, attachment) => post(text, _(this).m_attachment(attachment)??attachment)));
 	};
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 return 交付最終字串或 {Reply, Attachment}。系統預設完成這一次執行。
+我每次輸出一段可作為 Function 本體執行的 JavaScript 程式碼，以 ctx.Post(text, attachment) 向對話發出訊息，最終答覆也必須使用 ctx.Post。return 值只用於控制執行流程，不會成為答覆。系統預設完成這一次執行。
 我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟，在前面的步驟 return ctx.Next(結果)。我可根據後續取得的結果調整計畫。
 我規劃時會預測每個步驟可能直接失敗的情形，並在計畫中保留可行的處理路徑，使後續的我能依實際結果繼續完成目標。
-我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Say(text, attachment) 傳送進度；previous 預設沿用前次執行結果。程式碼是同步函式的本體，最外層不得使用 await；非同步呼叫應回傳 Promise，並以 then 或 catch 接續，系統會等待回傳值。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
+我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Post(text, attachment) 傳送進度與答覆；previous 預設沿用前次執行結果。程式碼是同步函式的本體，最外層不得使用 await；非同步呼叫應回傳 Promise，並以 then 或 catch 接續，系統會等待回傳值。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
 我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key)、ctx.Memo.Context.Select({RecentCount, ArchiveIds}) 保存我選擇的資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，並可使用 ctx.Log(...)、ctx.Budget.RetriesLeft、ctx.Control.SetRetriesLeft(n) 與 ctx.Signal。
 `;
 	};
@@ -117,7 +113,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 				invoked.catch((error) => args.context.Log(error?.message??String(error)));
 				return invoked;
 			};
-			ctx.Say=(...values) => args.context.Say(...values);
+			ctx.Post=(...values) => args.context.Post(...values);
 			ctx.Log=(...values) => args.context.Log(...values);
 			return (function (ctx) {
 			${code}
@@ -154,12 +150,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if (false===turn.Plan.IsLastStep()) {
 				return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
 			}
-			if (null==returned) {
-				return $this.Retry(turn, code, 'The last step must return a reply.', logs);
-			}
-			let outcome=Assistant2.NormalizeOutcome(returned, $this.m_memo.GetLastResult());
-			turn.Complete?.(new Response(outcome.Reply), outcome.Result);
-			return outcome.Result;
+			return returned;
 		}
 		catch (error) {
 			if (true===turn.Signal?.aborted) {
@@ -181,7 +172,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if (true===turn.Signal?.aborted) {
 			return null;
 		}
-		turn.Complete?.(new Response(summary), null);
+		turn.Post(summary);
 		return null;
 	};
 
@@ -213,7 +204,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			}
 			let history=[...selected].sort((left, right) => left-right).map((index) => {
 				let message=prior[index];
-				let entry={Index:index, Sender:message.Sender, Text:message.Text};
+				let entry={Index:index, Sender:message.Sender.Name, Text:message.Text};
 				if (null!=message.Attachment) {
 					entry.Attachment=message.Attachment;
 				}
@@ -228,12 +219,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if (null!=context.Message.Attachment) {
 				data.Attachment=context.Message.Attachment;
 			}
-			if (context.Message.Sender==='external') {
-				prompt=context.Message.Text;
-			}
-			else {
-				data.InternalMessage=context.Message.Text;
-			}
+			prompt=context.Message.Text;
 		}
 		else {
 			prompt=JSON.stringify(context.Value)??'';
@@ -278,16 +264,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		return null===match?code:match[1];
 	};
 
-	Assistant2.NormalizeOutcome=function (value, previous) {
-		if (value instanceof Media) {
-			return new Outcome('', value);
-		}
-		if (undefined!==value?.Reply) {
-			return new Outcome(String(value.Reply??''), value.Attachment??previous);
-		}
-		return new Outcome(String(value), previous);
-	};
-
 	_['protected'].m_execute=null;
 	_['protected'].m_getMedia=null;
 	_['protected'].m_attachment=null;
@@ -308,7 +284,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Kind='';
 		_['public'].Message=null;
 		_['public'].Messages=null;
-		_['public'].Language=null;
 		_['public'].Event=null;
 		_['public'].Value=null;
 	});
@@ -355,50 +330,22 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].mimeType='';
 	});
 
-	var Response=Function.extend(Object, function () {
-		var _=this(Response);
-		Response=_[Response];
-
-		function Response(reply) {
-			_['base'].apply(this, arguments);
-			this.Reply=reply;
-		}
-
-		_['public'].Reply='';
-	});
-
-	var Outcome=Function.extend(Object, function () {
-		var _=this(Outcome);
-		Outcome=_[Outcome];
-
-		function Outcome(reply, result) {
-			_['base'].apply(this, arguments);
-			this.Reply=reply;
-			this.Result=result;
-		}
-
-		_['public'].Reply='';
-		_['public'].Result=null;
-	});
-
 	var TurnState=Function.extend(Object, function () {
 		var _=this(TurnState);
 		TurnState=_[TurnState];
 
-		function TurnState(context, signal, reply, complete) {
+		function TurnState(context, signal, post) {
 			_['base'].apply(this, arguments);
 			this.Context=context;
 			this.Signal=signal;
-			this.Reply=reply;
-			this.Complete=complete;
+			this.Post=post;
 			this.Plan=null;
 			this.Retrial=new Retry(3);
 		}
 
 		_['public'].Context=null;
 		_['public'].Signal=null;
-		_['public'].Reply=null;
-		_['public'].Complete=null;
+		_['public'].Post=null;
 		_['public'].Plan=null;
 		_['public'].Retrial=null;
 	});
@@ -490,7 +437,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 		_['protected'].EnsureActive=function () {
 			if (true===_(this).m_turn.Signal?.aborted) {
-				throw new Error('Aborted by user.');
+				throw new Error('Aborted.');
 			}
 		};
 
@@ -542,9 +489,9 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			}
 		};
 
-		_['public'].Say=function (value, attachment) {
+		_['public'].Post=function (value, attachment) {
 			_(this).EnsureActive();
-			_(this).m_turn.Reply?.(new Response(String(value??'')), attachment??null);
+			_(this).m_turn.Post(String(value??''), attachment??null);
 		};
 
 		_['public'].Log=function (...values) {
@@ -755,7 +702,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		function ArchiveHit(index, message) {
 			_['base'].apply(this, arguments);
 			this.Index=index;
-			this.Sender=message.Sender;
+			this.Sender=message.Sender.Name;
 			this.Text=message.Text;
 			this.HasAttachment=null!=message.Attachment;
 		}
