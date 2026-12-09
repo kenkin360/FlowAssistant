@@ -12,7 +12,7 @@ var Workspace=Function.extend(ViewBase, function () {
 		this.Modules=props.Modules;
 		this.Modules.Register('Conversation', this.Conversation);
 		this.InputParticipant=props.InputParticipant??new Participant('Connected AI');
-		this.TargetParticipant=new Assistant3(
+		this.TargetParticipant=new Assistant2(
 			(name, args, previous) => {
 				let editor=this.GetView('Editor');
 				return null==editor?this.Modules.InvokeAsync(name, args, previous):editor.Invoke(name, args, previous);
@@ -20,7 +20,7 @@ var Workspace=Function.extend(ViewBase, function () {
 			, () => this.GetView('Editor')?.GetActiveMedia()??null
 			, (value) => this.GetView('Editor')?.GetAttachment(value)??null
 			, undefined
-			, (code, context) => {
+			, async (code, context) => {
 				return ExecuteScript.Run({code: code, context: context});
 			});
 		this.Conversation.AddParticipant(this.InputParticipant);

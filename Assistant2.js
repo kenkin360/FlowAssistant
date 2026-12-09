@@ -122,6 +122,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
 		try {
+			turn.Posted=false;
 			let execution=await $this.m_runScript(script, context);
 			if (true===turn.Signal?.aborted) {
 				return null;
@@ -149,6 +150,9 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			}
 			if (false===turn.Plan.IsLastStep()) {
 				return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
+			}
+			if ((undefined===returned)&&(false===turn.Posted)) {
+				return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
 			}
 			return returned;
 		}
@@ -346,6 +350,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Context=null;
 		_['public'].Signal=null;
 		_['public'].Post=null;
+		_['public'].Posted=false;
 		_['public'].Plan=null;
 		_['public'].Retrial=null;
 	});
@@ -492,6 +497,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Post=function (value, attachment) {
 			_(this).EnsureActive();
 			_(this).m_turn.Post(String(value??''), attachment??null);
+			_(this).m_turn.Posted=true;
 		};
 
 		_['public'].Log=function (...values) {

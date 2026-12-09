@@ -56,7 +56,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['Media', Bundle.SourceUrl('models/Media.js')]
 		, ['ImageGenerationRequest', Bundle.SourceUrl('models/ImageGenerationRequest.js')]
 		, ['Assistant2', Bundle.SourceUrl('Assistant2.js')]
-		, ['Assistant3', Bundle.SourceUrl('Assistant3.js')]
 		, ['CognitiveMemo', Bundle.SourceUrl('CognitiveMemo.js')]
 		, ['Assistant', Bundle.SourceUrl('Assistant.js')]
 		, ['Participant', Bundle.SourceUrl('Participant.js')]

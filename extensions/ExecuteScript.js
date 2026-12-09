@@ -45,7 +45,7 @@ var ExecuteScript=Function.extend(Object, function () {
 
 	ExecuteScript.Default=new ExecuteScript(globalThis);
 	ExecuteScript.Run=ExecuteScript.Default.Run.bind(ExecuteScript.Default);
-	ExecuteScript.Run.Description='Execute JavaScript in an iframe with host globals available by name. Arguments: code, source, or script (string). A synchronous script can return a result; async work returns a Promise.';
+	ExecuteScript.Run.Description='Execute JavaScript synchronously in an iframe. Arguments: code, source, or script (string). Loaded types and the outer globalThis are available by name; use return to expose a result.';
 	ExecuteScript.Dispose=function () {
 		ExecuteScript.Default.Dispose();
 	};
