@@ -30,7 +30,7 @@ var Modules=Function.extend(Object, function() {
 	};
 
 	_['public'].InitializeAsync=async function() {
-		for (let names=['ExecuteScript', 'DrawRectangle', 'Upscale'], i=names.length; 0<i--; ) {
+		for (let names=['ExecuteScript', 'DrawRectangle', 'Upscale', 'ExtractVideoFrame'], i=names.length; 0<i--; ) {
 			try {
 				await this.InstallAsync({name:names[i], source:Bundle.SourceUrl('extensions/'+names[i]+'.js')});
 			}
