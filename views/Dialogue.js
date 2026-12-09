@@ -24,9 +24,8 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-right{width:100%;height:100%;min-width:0;display:flex;flex-direction:column;min-height:0}
 .ca-app .ca-messages{flex:1;min-height:0;overflow:auto;padding:14px}
 .ca-app .ca-list{display:flex;flex-direction:column;gap:13px}
-.ca-app .ca-message{max-width:88%;border:1px solid #263653;background:#121d33;padding:11px 13px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
-.ca-app .ca-message.ca-external{align-self:flex-end;background:#4a36f5;border-color:#4a36f5}
-.ca-app .ca-message.ca-assistant{align-self:flex-start}
+.ca-app .ca-message{max-width:88%;align-self:flex-start;border:1px solid #263653;background:#121d33;padding:11px 13px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.ca-app .ca-message.ca-source,.ca-app .ca-thinking.ca-source{align-self:flex-end;background:#4a36f5;border-color:#4a36f5}
 .ca-app .ca-message small{display:block;color:#a7b6cf;font-size:10px;margin-bottom:5px}
 .ca-app .ca-message img,.ca-app .ca-message video{max-width:100%;max-height:230px;display:block;margin:5px 0 8px;border-radius:5px}
 .ca-app .ca-message .ca-prompt{font-size:11px;border-top:1px solid #344563;margin-top:9px;padding-top:8px;color:#c5d1ef}
@@ -41,7 +40,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-message-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:5px}
 .ca-app .ca-message-header small{margin-bottom:0}
 .ca-app .ca-message-copy{flex:none;padding:1px 5px;font-size:10px;line-height:1.4;background:transparent;border:0;color:#b9c8e6}
-.ca-app .ca-external .ca-message-copy{color:#fff}
+.ca-app .ca-source .ca-message-copy{color:#fff}
 </style>
 <section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
 `;
@@ -77,7 +76,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Submit=function (workspace) {
-		return workspace.Conversation.Receive('external', this.GetInput());
+		return workspace.Conversation.Receive(this.props.Sender, this.GetInput(), null, this.props.Recipient);
 	};
 
 	'@@override'
@@ -97,7 +96,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			return this.Submit(workspace);
 		}
 		if (target.dataset.control==='stop') {
-			workspace.Conversation.Stop();
+			workspace.Conversation.Stop(this.props.Recipient);
 		}
 	};
 
@@ -145,24 +144,26 @@ var Dialogue=Function.extend(ViewBase, function () {
 		new HtmlNode($this.m_root.querySelector('[data-control="send"]')).SetText(text('send'));
 		let stop=$this.m_root.querySelector('[data-control="stop"]');
 		if (null!=stop) {
-			stop.hidden=!workspace.Conversation.IsConsulting(); stop.textContent=text('stop');
+			stop.hidden=!workspace.Conversation.IsConsulting(this.props.Recipient); stop.textContent=text('stop');
 		}
 		let messages=workspace.Conversation.GetMessages();
-		let consulting=workspace.Conversation.IsConsulting();
+		let pending=workspace.Conversation.GetParticipants().filter((participant) => workspace.Conversation.IsConsulting(participant));
 		let list=this.Node('message-list');
 		if (null==list) {
 			$this.m_lastNode=null; return;
 		}
-		if (false===((messages!==$this.m_lastMessages)||(consulting!==$this.m_lastConsulting)||(list!==$this.m_lastNode)||(locale!==$this.m_lastLocale))) {
+		if (false===((messages!==$this.m_lastMessages)||(pending.length!==($this.m_lastConsulting?.length??-1))
+			||(false===pending.every((participant, index) => participant===$this.m_lastConsulting[index]))
+			||(list!==$this.m_lastNode)||(locale!==$this.m_lastLocale))) {
 			return;
 		}
 		let items=messages.map((message) => {
 			let item=document.createElement('div');
-			item.className=`ca-message ca-${message.Sender}`;
+			item.className=`ca-message${message.Sender===this.props.Sender?' ca-source':''}`;
 			let header=document.createElement('div');
 			header.className='ca-message-header';
 			let time=document.createElement('small');
-			time.textContent=`${'external'===message.Sender?text('you'):text('agent')} · ${message.Timestamp?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
+			time.textContent=`${message.Sender.Name} · ${message.Timestamp?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
 			header.appendChild(time);
 			let copy=document.createElement('button');
 			copy.type='button';
@@ -172,7 +173,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			copy.textContent=text('copy');
 			header.appendChild(copy);
 			item.appendChild(header);
-		let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?this.GetUrl(message.Attachment):null;
+			let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?this.GetUrl(message.Attachment):null;
 			if (source!==null) {
 				let preview=document.createElement(message.Attachment instanceof Media.Video?'video':'img');
 				if (message.Attachment instanceof Media.Video) {
@@ -198,12 +199,12 @@ var Dialogue=Function.extend(ViewBase, function () {
 			item.appendChild(body);
 			return item;
 		});
-		if (true===consulting?messages.at(-1)?.Sender==='external':false) {
+		for (let participant of pending) {
 			let thinking=document.createElement('div');
-			thinking.className='ca-thinking';
+			thinking.className=`ca-thinking${participant===this.props.Sender?' ca-source':''}`;
 			thinking.setAttribute('role', 'status');
 			thinking.setAttribute('aria-live', 'polite');
-			thinking.textContent=text('thinking');
+			thinking.textContent=`${participant.Name} · ${text('thinking')}`;
 			items.push(thinking);
 		}
 		list.replaceChildren(...items);
@@ -216,7 +217,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		}
 		$this.m_lastMessages=messages;
 		$this.m_lastNode=list;
-		$this.m_lastConsulting=consulting;
+		$this.m_lastConsulting=pending;
 		$this.m_lastLocale=locale;
 		let area=list.closest('.ca-messages');
 		if (null!=area) {

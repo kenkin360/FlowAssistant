@@ -7,17 +7,9 @@ var Participant=Function.extend(Object, function () {
 		this.Name=name;
 	}
 
-	_['public'].Process=function (message, messages, turn, reply) {
-		ThrowHelper.Throw('Participant.Process must be implemented.');
-	};
+	_['public'].Process=function (message, messages, turn, post) {};
 
-	_['public'].Start=function () {
-		return Promise.resolve();
-	};
-
-	_['public'].Notify=function () {
-		return Promise.resolve();
-	};
+	_['public'].Notify=function () {};
 
 	_['public'].Name=null;
 });

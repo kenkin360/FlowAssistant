@@ -11,7 +11,8 @@ var Workspace=Function.extend(ViewBase, function () {
 		this.Conversation=new Conversation();
 		this.Modules=props.Modules;
 		this.Modules.Register('Conversation', this.Conversation);
-		$this.m_assistant=new Assistant2(
+		this.InputParticipant=props.InputParticipant??new Participant('Connected AI');
+		this.TargetParticipant=new Assistant2(
 			(name, args, previous) => {
 				let editor=this.GetView('Editor');
 				return null==editor?this.Modules.InvokeAsync(name, args, previous):editor.Invoke(name, args, previous);
@@ -22,7 +23,8 @@ var Workspace=Function.extend(ViewBase, function () {
 			, async (code, context) => {
 				return ExecuteScript.Run({code: code, context: context});
 			});
-		this.Conversation.AddParticipant($this.m_assistant);
+		this.Conversation.AddParticipant(this.InputParticipant);
+		this.Conversation.AddParticipant(this.TargetParticipant);
 		$this.m_unsubscribe=this.Conversation.Subscribe(() => this.Notify());
 		this.state={Focused:Workspace.Loaded.at(-1)?.Name, Hidden:new Set()};
 	}
@@ -49,10 +51,6 @@ var Workspace=Function.extend(ViewBase, function () {
 				ThrowHelper.Report(error, 'UI update failed:');
 			}
 		}
-	};
-
-	_['public'].Start=async function (language) {
-		return this.Conversation.Start(language);
 	};
 
 	_['public'].Dispose=function () {
@@ -162,7 +160,6 @@ var Workspace=Function.extend(ViewBase, function () {
 		};
 		this.Localize();
 		$this.ArrangeModals();
-		this.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
 	};
 
 	'@@override'
@@ -260,6 +257,8 @@ var Workspace=Function.extend(ViewBase, function () {
 				, onClose:() => this.setState({Hidden:new Set([...this.state.Hidden, view.Name])})
 			}, React.createElement(view, {
 				Workspace:this
+				, Sender:this.InputParticipant
+				, Recipient:this.TargetParticipant
 				, Text:(key) => this.Text(key)
 				, Locale:$this.GetLocale()
 				, ref:(instance) => {
@@ -278,7 +277,8 @@ var Workspace=Function.extend(ViewBase, function () {
 
 	_['public'].Conversation=null;
 	_['public'].Modules=null;
+	_['public'].InputParticipant=null;
+	_['public'].TargetParticipant=null;
 	_['protected'].m_unsubscribe=null;
 	_['protected'].m_listeners=null;
-	_['protected'].m_assistant=null;
 });

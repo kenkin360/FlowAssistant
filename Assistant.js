@@ -10,17 +10,14 @@ var Assistant=Function.extend(Participant, function () {
 		$this.m_attachment=attachment;
 	}
 
-	_['public'].Process=function (message, messages, turn, reply) {
-		return this.Consult({Kind:'conversation', Message:message, Messages:messages}, turn, reply
-			, (response, result) => reply(response, _(this).m_attachment(result)));
+	_['public'].Process=function (message, messages, turn, post) {
+		return this.Consult({Kind:'conversation', Message:message, Messages:messages}, turn
+			, (response, result) => post(response.Reply??'', _(this).m_attachment(result)));
 	};
 
-	_['public'].Start=function (language, turn, reply, complete) {
-		return this.Consult({Kind:'startup', Language:language}, turn, reply, complete);
-	};
-
-	_['public'].Notify=function (event, value, messages, turn, reply, complete) {
-		return this.Consult({Kind:'notification', Messages:messages, Event:event, Value:value}, turn, reply, complete);
+	_['public'].Notify=function (event, value, messages, turn, post) {
+		return this.Consult({Kind:'notification', Messages:messages, Event:event, Value:value}, turn
+			, (response, result) => post(response.Reply??'', _(this).m_attachment(result??value)));
 	};
 
 	Assistant.RequestResponse=async function (prompt, options, signal) {
@@ -57,7 +54,7 @@ var Assistant=Function.extend(Participant, function () {
 		ThrowHelper.Throw('Assistant returned no valid JSON after three attempts.');
 	};
 
-	_['public'].Consult=async function (data, turn, reply, complete) {
+	_['public'].Consult=async function (data, turn, post) {
 		let $this=_(this);
 		let completed=[];
 		let lastResult=null;
@@ -68,11 +65,11 @@ var Assistant=Function.extend(Participant, function () {
 				return null;
 			}
 			if (0===(response?.MethodName?.length??0)) {
-				complete?.(response, lastResult);
+				post(response, lastResult);
 				return;
 			}
 			if (0<(response?.Reply?.length??0)) {
-				reply(response);
+				post(response);
 			}
 			if (true===turn?.signal.aborted) {
 				return null;
@@ -115,7 +112,7 @@ var Assistant=Function.extend(Participant, function () {
 			let attachment=null!=entry.Attachment?`
 附件：${JSON.stringify(entry.Attachment)}
 `:'';
-			return `${entry.Sender}: ${entry.Text}${attachment}`;
+			return `${entry.Sender.Name}: ${entry.Text}${attachment}`;
 		}).join('\n\n');
 		let attachment=null!=data.Message.Attachment?`
 本輪附件：${JSON.stringify(data.Message.Attachment)}
@@ -142,15 +139,8 @@ ${attachment}
 		return new Assistant.Request(prompt, options);
 	};
 
-	_['protected'].GetStartupRequest=function (data) {
-		return new Assistant.Request(`
-請以 ${data.Language??'en'} 問候使用者並詢問需求。
-`
-			, {systemInstruction:this.GetInstruction()});
-	};
-
 	_['protected'].GetNotificationRequest=function (data) {
-		let recent=data.Messages.map((entry) => `${entry.Sender}: ${entry.Text}`).join('\n');
+		let recent=data.Messages.map((entry) => `${entry.Sender.Name}: ${entry.Text}`).join('\n');
 		return new Assistant.Request(`
 最近對話：
 ${recent}
@@ -180,7 +170,6 @@ ${entry.Result}
 	_['protected'].GetRequest=async function (data, completed) {
 		let requests=Object.assign(Object.create(null), {
 			conversation:() => _(this).GetConversationRequest(data)
-			, startup:() => _(this).GetStartupRequest(data)
 			, notification:() => _(this).GetNotificationRequest(data)
 		});
 		return _(this).GetContinuation(await requests[data.Kind](), completed);
