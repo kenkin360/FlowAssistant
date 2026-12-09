@@ -25,22 +25,8 @@ var ExecuteScript=Function.extend(Object, function () {
 		}
 		try {
 			let $this=_(this);
-			let names=['args', 'globalThis', 'Function'];
-			let values=[args, $this.m_this, $this.m_this.Function];
-			let known=new Set(names);
-			for (let module of Resource.Module.Default.GetInstances()) {
-				let name=module.GetName();
-				if ((true!==module.IsLoaded())
-					|| (true===known.has(name))
-					|| (false===/^[A-Za-z_$][\w$]*$/.test(name))) {
-					continue;
-				}
-				known.add(name);
-				names.push(name);
-				values.push($this.m_this[name]);
-			}
-			let execute=new ($this.m_frame.contentWindow.Function)(...names, code);
-			let result=execute.apply($this.m_this, values);
+			let execute=new ($this.m_frame.contentWindow.Function)('args', `with(this) {\n${code}\n}`);
+			let result=execute.call($this.m_this, args);
 			return {success: true, result: result};
 		}
 		catch (error) {
@@ -59,7 +45,7 @@ var ExecuteScript=Function.extend(Object, function () {
 
 	ExecuteScript.Default=new ExecuteScript(globalThis);
 	ExecuteScript.Run=ExecuteScript.Default.Run.bind(ExecuteScript.Default);
-	ExecuteScript.Run.Description='Execute JavaScript synchronously in an iframe. Arguments: code, source, or script (string). Loaded types and the outer globalThis are available by name; use return to expose a result.';
+	ExecuteScript.Run.Description='Execute JavaScript in an iframe with host globals available by name. Arguments: code, source, or script (string). A synchronous script can return a result; async work returns a Promise.';
 	ExecuteScript.Dispose=function () {
 		ExecuteScript.Default.Dispose();
 	};
