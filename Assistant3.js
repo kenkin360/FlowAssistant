@@ -51,7 +51,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 	_['public'].GetKernelInstruction=function (depthLeft) {
 		return `
 每次輸出 JavaScript 函式本體。腳本由 async 函式執行，可以 await；不用 return，也不以 return 值控制流程或傳送答覆。
-我透過 await ctx.Invoke(methodName, args, previous) 呼叫功能，previous 預設沿用前一次呼叫結果。執行結果尚未確定時，不預先寫出依賴結果的判斷。
+我透過 await ctx.Invoke(methodName, args, previous) 呼叫功能，previous 預設沿用前一次呼叫結果。
 若無法在本層完成，先用程式碼處理已知部分，再以 await ctx.Next(data) 把資料交給下一層，讓它根據當時取得的資訊思考；下一層把暫時結果放進 ctx.Findings，這個呼叫才會回傳該陣列。我在 await 後根據實際結果決定後續步驟，也可以再呼叫 Next。Next 剩餘深度：${depthLeft}。若剩餘深度為零，改用現有方法嘗試，並回報已知結果或無法達成的原因。
 ${depthLeft===4?'我在頂層，使用 ctx.Post(text, attachment) 向對話發出最後答覆。':'我在內層，只能將結果加入 ctx.Findings，讓上一層繼續處理；不可向對話發送答覆。'}
 每一層共用 ctx.Memo。可用 ctx.Memo.Snapshot()、GetDirective() / SetDirective(text)、Learn(key, value) / Forget(key)、MarkDone(id, summary) / HasDone(id)、RecordDeadEnd(approach, reason) / PruneDeadEnds(indices)、SetHot(key, value, ttlTurns) / RemoveHot(key)、SetContextPolicy(recentCount, archiveIds)。Memo 留給跨回合資訊，本次任務的暫時結果使用 Findings 和局部變數。ctx.Archive 是先前訊息的陣列；另可使用 ctx.Signal。程式碼不用 const，不直接寫入 globalThis。
