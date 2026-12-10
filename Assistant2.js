@@ -151,10 +151,10 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if (false===turn.Plan.IsLastStep()) {
 				return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
 			}
-			if ((undefined===returned)&&(false===turn.Posted)) {
-				return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
+			if ((undefined!==returned)||(true===turn.Posted)) {
+				return returned;
 			}
-			return returned;
+			return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
 		}
 		catch (error) {
 			if (true===turn.Signal?.aborted) {
@@ -310,9 +310,8 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		var _=this(Options);
 		Options=_[Options];
 
-		function Options(instruction) {
+		function Options() {
 			_['base'].apply(this, arguments);
-			this.systemInstruction=instruction;
 		}
 
 		_['public'].systemInstruction='';
@@ -343,7 +342,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			this.Context=context;
 			this.Signal=signal;
 			this.Post=post;
-			this.Plan=null;
 			this.Retrial=new Retry(3);
 		}
 
@@ -463,10 +461,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 				}
 			}
 			let turn=_(this).m_turn;
-			if (null===turn.Plan) {
-				turn.Plan=new ExecutionPlan(steps.slice(), reason);
-			}
-			else if (turn.Plan.CurrentIndex===0) {
+			if ((null===turn.Plan)||((turn.Plan).CurrentIndex===0)) {
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 			}
 			else if (JSON.stringify(turn.Plan.Steps)!==JSON.stringify(steps)) {
@@ -549,13 +544,10 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].SetRetriesLeft=function (value) {
-			if (Number.isInteger(value)) {
-				if (value>=0) {
-					if (value<=5) {
-						_(this).m_turn.Retrial.Left=value;
-					}
-				}
+			if ((false===Number.isInteger(value))||(value<0)||(value>5)) {
+				return;
 			}
+			((_(this).m_turn).Retrial).Left=value;
 		};
 
 		_['protected'].m_turn=null;
