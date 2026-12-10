@@ -43,7 +43,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 	};
 
 	_['public'].Consult=function (context, turn, post) {
-		_(this).m_memo.BeginTurn();
+		(_(this).m_memo).BeginTurn();
 		return _(this).Resolve(new TurnState(context, turn?.signal??null
 			, (text, attachment) => post(text, _(this).m_attachment(attachment)??attachment)));
 	};
@@ -60,27 +60,39 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 	_['protected'].Resolve=async function (turn) {
 		let $this=_(this);
-		if (true===turn.Signal?.aborted) {
+		if (true===(turn.Signal)?.aborted) {
 			return null;
 		}
-		if (turn.Retrial.Left<1) {
+		if ((turn.Retrial).Left<1) {
 			return $this.CompleteFailure(turn);
 		}
-		let request;
+		let request=await $this.PrepareRequestAsync(turn);
+		if (true===(turn.Signal)?.aborted) {
+			return null;
+		}
+		if (0===(request.Prompt).length) {
+			return null;
+		}
+		let raw=await $this.GenerateTextAsync(turn, request);
+		if (true===(turn.Signal)?.aborted) {
+			return null;
+		}
+		console.log('Assistant2 response:', 'Code:', raw);
+		return $this.ExecuteAsync(turn, Assistant2.StripCodeFence(raw));
+	};
+
+	_['protected'].PrepareRequestAsync=async function (turn) {
 		try {
-			request=await $this.BuildRequest(turn);
+			return await _(this).BuildRequest(turn);
 		}
 		catch (error) {
 			console.error('Assistant2 request preparation failed:', error
-				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot());
+				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', (_(this).m_memo).Snapshot());
 			throw error;
 		}
-		if (true===turn.Signal?.aborted) {
-			return null;
-		}
-		if (0===request.Prompt.length) {
-			return null;
-		}
+	};
+
+	_['protected'].GenerateTextAsync=async function (turn, request) {
 		let generationOptions;
 		try {
 			generationOptions=JSON.parse(JSON.stringify(request.Options));
@@ -89,22 +101,19 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			console.error('Assistant2 text options failed:', error, 'Options:', request.Options);
 			throw error;
 		}
-		let raw;
 		try {
-			raw=(await Flow.generate.text(request.Prompt, generationOptions))?.text;
+			return (await (Flow.generate).text(request.Prompt, generationOptions))?.text;
 		}
 		catch (error) {
 			console.error('Assistant2 text generation failed:', error
 				, 'Prompt:', request.Prompt, 'Options:', request.Options
-				, 'Plan:', turn.Plan, 'Memo:', $this.m_memo.Snapshot());
+				, 'Plan:', turn.Plan, 'Memo:', (_(this).m_memo).Snapshot());
 			throw error;
 		}
-		if (true===turn.Signal?.aborted) {
-			return null;
-		}
-		console.log('Assistant2 response:', 'Code:', raw);
-		let code=Assistant2.StripCodeFence(raw);
-		let script=`
+	};
+
+	_['protected'].WrapScript=function (code) {
+		return `
 			let ctx=Object.create(args.context);
 			ctx.Plan=(...values) => args.context.Plan(...values);
 			ctx.Next=(...values) => args.context.Next(...values);
@@ -119,61 +128,84 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			${code}
 			}).call(this, ctx);
 		`;
+	};
+
+	_['protected'].ExecuteAsync=async function (turn, code) {
+		let $this=_(this);
 		let logs=[];
 		let context=new ExecutionContext($this.m_execute, $this.m_memo, turn, logs);
 		try {
 			turn.Posted=false;
-			let execution=await $this.m_runScript(script, context);
-			if (true===turn.Signal?.aborted) {
+			let execution=await $this.m_runScript($this.WrapScript(code), context);
+			if (true===(turn.Signal)?.aborted) {
 				return null;
 			}
+			return $this.HandleScriptResultAsync(turn, code, logs, execution);
+		}
+		catch (error) {
+			return $this.HandleExecutionError(turn, code, logs, error);
+		}
+	};
+
+	_['protected'].HandleScriptResultAsync=async function (turn, code, logs, execution) {
+		let $this=_(this);
+		try {
 			if (false===execution.success) {
 				console.error('Assistant2 script failed:', execution
 					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs);
 				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
 			}
 			let returned=await execution.result;
-			if (true===turn.Signal?.aborted) {
+			if (true===(turn.Signal)?.aborted) {
 				return null;
 			}
-			if (null===turn.Plan) {
-				turn.Plan=new ExecutionPlan(['Complete the current request']);
-			}
-			if (returned instanceof Continuation) {
-				if (true===turn.Plan.IsLastStep()) {
-					return $this.Retry(turn, code, 'The last step cannot call ctx.Next.', logs);
-				}
-				turn.Plan.Findings.push(new Finding(turn.Plan.Steps[turn.Plan.CurrentIndex], returned.Data));
-				turn.Plan.CurrentIndex+=1;
-				turn.Retrial=new Retry(3);
-				return $this.Resolve(turn);
-			}
-			if (false===turn.Plan.IsLastStep()) {
-				return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
-			}
-			if ((undefined!==returned)||(true===turn.Posted)) {
-				return returned;
-			}
-			return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
+			return $this.HandleExecutionResult(turn, returned, code, logs);
 		}
 		catch (error) {
-			if (true===turn.Signal?.aborted) {
-				return null;
-			}
-			ThrowHelper.Report(error, 'Assistant2 execution failed:');
-			return $this.Retry(turn, code, String(error?.stack??error?.message??error), logs);
+			return $this.HandleExecutionError(turn, code, logs, error);
 		}
 	};
 
+	_['protected'].HandleExecutionError=function (turn, code, logs, error) {
+		if (true===(turn.Signal)?.aborted) {
+			return null;
+		}
+		ThrowHelper.Report(error, 'Assistant2 execution failed:');
+		return _(this).Retry(turn, code, String(error?.stack??error?.message??error), logs);
+	};
+
+	_['protected'].HandleExecutionResult=function (turn, returned, code, logs) {
+		let $this=_(this);
+		if (null===turn.Plan) {
+			turn.Plan=new ExecutionPlan(['Complete the current request']);
+		}
+		if (returned instanceof Continuation) {
+			if (true===(turn.Plan).IsLastStep()) {
+				return $this.Retry(turn, code, 'The last step cannot call ctx.Next.', logs);
+			}
+			((turn.Plan).Findings).push(new Finding(((turn.Plan).Steps)[(turn.Plan).CurrentIndex], returned.Data));
+			(turn.Plan).CurrentIndex+=1;
+			turn.Retrial=new Retry(3);
+			return $this.Resolve(turn);
+		}
+		if (false===(turn.Plan).IsLastStep()) {
+			return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
+		}
+		if ((undefined!==returned)||(true===turn.Posted)) {
+			return returned;
+		}
+		return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
+	};
+
 	_['protected'].Retry=function (turn, code, error, logs) {
-		turn.Retrial=new Retry(turn.Retrial.Left-1, code, error, logs);
+		turn.Retrial=new Retry((turn.Retrial).Left-1, code, error, logs);
 		return _(this).Resolve(turn);
 	};
 
 	_['protected'].CompleteFailure=async function (turn) {
 		let $this=_(this);
 		let summary=await $this.ExplainFailure(turn);
-		if (true===turn.Signal?.aborted) {
+		if (true===(turn.Signal)?.aborted) {
 			return null;
 		}
 		turn.Post(summary);
@@ -181,81 +213,99 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 	};
 
 	_['protected'].BuildRequest=async function (turn) {
-		let $this=_(this);
-		let context=turn.Context;
-		let snapshot=$this.m_memo.Snapshot();
-		let prompt='';
+		let snapshot=(_(this).m_memo).Snapshot();
 		let options=new Options();
 		let parts=[this.GetKernelInstruction()];
 		let data={Turn:snapshot.Turn};
-		if (snapshot.SelfDirective.length>0) {
-			parts.push(snapshot.SelfDirective);
-		}
-		if ((snapshot.LongTerm.Facts.length>0)
-			|| (snapshot.LongTerm.Milestones.length>0)
-			|| (snapshot.LongTerm.DeadEnds.length>0)) {
-			data.LongTerm=snapshot.LongTerm;
-		}
-		if (snapshot.Hot.length>0) {
-			data.Hot=snapshot.Hot;
-		}
-		if (context.Kind==='conversation') {
-			let prior=context.Messages.filter((entry) => entry!==context.Message);
-			let selected=new Set(snapshot.ContextPolicy.ArchiveIds.filter((index) => index<prior.length));
-			let start=Math.max(0, prior.length-snapshot.ContextPolicy.RecentCount);
-			for (let index=start; index<prior.length; index++) {
-				selected.add(index);
-			}
-			let history=[...selected].sort((left, right) => left-right).map((index) => {
-				let message=prior[index];
-				let entry={Index:index, Sender:message.Sender.Name, Text:message.Text};
-				if (null!=message.Attachment) {
-					entry.Attachment=message.Attachment;
-				}
-				return entry;
-			});
-			if (prior.length>0) {
-				data.Archive={Count:prior.length};
-				if (history.length>0) {
-					data.Archive.Messages=history;
-				}
-			}
-			if (null!=context.Message.Attachment) {
-				data.Attachment=context.Message.Attachment;
-			}
-			prompt=context.Message.Text;
-		}
-		else {
-			prompt=JSON.stringify(context.Value)??'';
-			data.Notification={Event:context.Event, ArchiveCount:context.Messages?.length??0};
-		}
-		let attachment=context.Message?.Attachment??context.Value;
-		let media=attachment instanceof Media?attachment:$this.m_getMedia();
-		if (media instanceof Media) {
-			data.Media=media;
-			if (null!=media.Data) {
-				if (media instanceof Media.Image) {
-					options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
-				}
-				else if (media instanceof Media.Video) {
-					options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
-				}
-			}
-		}
-		if (null!==turn.Plan) {
-			data.Plan={Steps:turn.Plan.Steps, CurrentIndex:turn.Plan.CurrentIndex
-				, Reason:turn.Plan.Reason, Findings:turn.Plan.Findings};
-		}
-		if (snapshot.Trace.length>0) {
-			data.Trace=snapshot.Trace;
-		}
-		if (null!==turn.Retrial.Error) {
-			data.Retry={Left:turn.Retrial.Left, Error:turn.Retrial.Error
-				, Logs:turn.Retrial.Logs, Code:turn.Retrial.Code};
-		}
+		_(this).AddMemo(data, parts, snapshot);
+		let prompt=_(this).AddContext(data, turn.Context, snapshot.ContextPolicy);
+		await _(this).AddMediaAsync(data, options, turn.Context);
+		_(this).AddProgress(data, turn, snapshot);
 		parts.push(JSON.stringify(data));
 		options.systemInstruction=parts.join('\n\n');
 		return new Request(prompt, options);
+	};
+
+	_['protected'].AddMemo=function (data, parts, snapshot) {
+		if ((snapshot.SelfDirective).length>0) {
+			parts.push(snapshot.SelfDirective);
+		}
+		if ((((snapshot.LongTerm).Facts).length>0)
+			|| (((snapshot.LongTerm).Milestones).length>0)
+			|| (((snapshot.LongTerm).DeadEnds).length>0)) {
+			data.LongTerm=snapshot.LongTerm;
+		}
+		if ((snapshot.Hot).length>0) {
+			data.Hot=snapshot.Hot;
+		}
+	};
+
+	_['protected'].AddContext=function (data, context, policy) {
+		if (context.Kind==='conversation') {
+			return _(this).AddConversation(data, context, policy);
+		}
+		data.Notification={Event:context.Event, ArchiveCount:(context.Messages)?.length??0};
+		return JSON.stringify(context.Value)??'';
+	};
+
+	_['protected'].AddConversation=function (data, context, policy) {
+		let prior=(context.Messages).filter((entry) => entry!==context.Message);
+		let history=_(this).GetArchiveIndices(prior.length, policy)
+			.map((index) => new HistoryEntry(index, prior[index]));
+		if (prior.length>0) {
+			data.Archive={Count:prior.length};
+			if (history.length>0) {
+				(data.Archive).Messages=history;
+			}
+		}
+		if (null!=(context.Message).Attachment) {
+			data.Attachment=(context.Message).Attachment;
+		}
+		return (context.Message).Text;
+	};
+
+	_['protected'].GetArchiveIndices=function (count, policy) {
+		let selected=(policy.ArchiveIds).filter((index) => index<count);
+		let start=Math.max(0, count-policy.RecentCount);
+		for (let index=start; index<count; index++) {
+			selected.push(index);
+		}
+		return selected.filter((index, position) => selected.indexOf(index)===position)
+			.sort((left, right) => left-right);
+	};
+
+	_['protected'].AddMediaAsync=async function (data, options, context) {
+		let attachment=(context.Message)?.Attachment??context.Value;
+		let media=attachment instanceof Media?attachment:_(this).m_getMedia();
+		if (media instanceof Media) {
+			data.Media=media;
+			if (null!=media.Data) {
+				await _(this).AddMediaInputAsync(options, media);
+			}
+		}
+	};
+
+	_['protected'].AddMediaInputAsync=async function (options, media) {
+		if (media instanceof Media.Image) {
+			options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
+		}
+		else if (media instanceof Media.Video) {
+			options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
+		}
+	};
+
+	_['protected'].AddProgress=function (data, turn, snapshot) {
+		if (null!==turn.Plan) {
+			data.Plan={Steps:(turn.Plan).Steps, CurrentIndex:(turn.Plan).CurrentIndex
+				, Reason:(turn.Plan).Reason, Findings:(turn.Plan).Findings};
+		}
+		if ((snapshot.Trace).length>0) {
+			data.Trace=snapshot.Trace;
+		}
+		if (null!==(turn.Retrial).Error) {
+			data.Retry={Left:(turn.Retrial).Left, Error:(turn.Retrial).Error
+				, Logs:(turn.Retrial).Logs, Code:(turn.Retrial).Code};
+		}
 	};
 
 	_['protected'].ExplainFailure=function (turn) {
@@ -384,7 +434,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].IsLastStep=function () {
-			return this.CurrentIndex===this.Steps.length-1;
+			return this.CurrentIndex===(this.Steps).length-1;
 		};
 
 		_['public'].Steps=null;
@@ -431,19 +481,19 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			$this.m_turn=turn;
 			$this.m_logs=logs;
 			this.Signal=turn.Signal;
-			this.Attachment=turn.Context.Message?.Attachment??turn.Context.Value??null;
-			this.Budget=new Budget(turn.Retrial.Left);
+			this.Attachment=((turn.Context).Message)?.Attachment??(turn.Context).Value??null;
+			this.Budget=new Budget((turn.Retrial).Left);
 			this.Control=new Control(turn);
 			this.Memo=new MemoAccess(memo);
-			this.Memo.Directive=new DirectiveAccess(memo);
-			this.Memo.LongTerm=new LongTermAccess(memo);
-			this.Memo.Hot=new HotAccess(memo);
-			this.Memo.Context=new ContextAccess(memo);
-			this.Archive=new ArchiveAccess(turn.Context.Messages.filter((entry) => entry!==turn.Context.Message));
+			(this.Memo).Directive=new DirectiveAccess(memo);
+			(this.Memo).LongTerm=new LongTermAccess(memo);
+			(this.Memo).Hot=new HotAccess(memo);
+			(this.Memo).Context=new ContextAccess(memo);
+			this.Archive=new ArchiveAccess(((turn.Context).Messages).filter((entry) => entry!==(turn.Context).Message));
 		}
 
 		_['protected'].EnsureActive=function () {
-			if (true===_(this).m_turn.Signal?.aborted) {
+			if (true===((_(this).m_turn).Signal)?.aborted) {
 				throw new Error('Aborted.');
 			}
 		};
@@ -464,10 +514,10 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if ((null===turn.Plan)||((turn.Plan).CurrentIndex===0)) {
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 			}
-			else if (JSON.stringify(turn.Plan.Steps)!==JSON.stringify(steps)) {
-				let findings=turn.Plan.Findings;
+			else if (JSON.stringify((turn.Plan).Steps)!==JSON.stringify(steps)) {
+				let findings=(turn.Plan).Findings;
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
-				turn.Plan.Findings=findings;
+				(turn.Plan).Findings=findings;
 			}
 		};
 
@@ -495,12 +545,12 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 		_['public'].Post=function (value, attachment) {
 			_(this).EnsureActive();
-			_(this).m_turn.Post(String(value??''), attachment??null);
-			_(this).m_turn.Posted=true;
+			(_(this).m_turn).Post(String(value??''), attachment??null);
+			(_(this).m_turn).Posted=true;
 		};
 
 		_['public'].Log=function (...values) {
-			_(this).m_logs.push(values.map((value) => {
+			(_(this).m_logs).push(values.map((value) => {
 				try {
 					return JSON.stringify(value)??String(value);
 				}
@@ -563,7 +613,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Snapshot=function () {
-			return _(this).m_memo.Snapshot();
+			return (_(this).m_memo).Snapshot();
 		};
 
 		_['public'].Directive=null;
@@ -582,11 +632,11 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Get=function () {
-			return _(this).m_memo.GetDirective();
+			return (_(this).m_memo).GetDirective();
 		};
 
 		_['public'].Set=function (value) {
-			_(this).m_memo.SetDirective(value);
+			(_(this).m_memo).SetDirective(value);
 		};
 	});
 
@@ -599,27 +649,27 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Learn=function (key, value) {
-			_(this).m_memo.Learn(key, value);
+			(_(this).m_memo).Learn(key, value);
 		};
 
 		_['public'].Forget=function (key) {
-			_(this).m_memo.Forget(key);
+			(_(this).m_memo).Forget(key);
 		};
 
 		_['public'].Done=function (id, summary) {
-			_(this).m_memo.MarkDone(id, summary);
+			(_(this).m_memo).MarkDone(id, summary);
 		};
 
 		_['public'].HasDone=function (id) {
-			return _(this).m_memo.HasDone(id);
+			return (_(this).m_memo).HasDone(id);
 		};
 
 		_['public'].DeadEnd=function (approach, reason) {
-			_(this).m_memo.RecordDeadEnd(approach, reason);
+			(_(this).m_memo).RecordDeadEnd(approach, reason);
 		};
 
 		_['public'].PruneDeadEnds=function (indices) {
-			_(this).m_memo.PruneDeadEnds(indices);
+			(_(this).m_memo).PruneDeadEnds(indices);
 		};
 	});
 
@@ -632,11 +682,11 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Set=function (key, value, ttlTurns) {
-			_(this).m_memo.SetHot(key, value, ttlTurns);
+			(_(this).m_memo).SetHot(key, value, ttlTurns);
 		};
 
 		_['public'].Remove=function (key) {
-			_(this).m_memo.RemoveHot(key);
+			(_(this).m_memo).RemoveHot(key);
 		};
 	});
 
@@ -649,7 +699,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Select=function (policy) {
-			_(this).m_memo.SetContextPolicy(policy?.RecentCount, policy?.ArchiveIds);
+			(_(this).m_memo).SetContextPolicy(policy?.RecentCount, policy?.ArchiveIds);
 		};
 	});
 
@@ -664,21 +714,41 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 
 		_['public'].Get=function (index) {
-			return _(this).m_messages[index]??null;
+			return (_(this).m_messages)[index]??null;
 		};
 
 		_['public'].Range=function (from, to) {
-			return _(this).m_messages.slice(from, to);
+			return (_(this).m_messages).slice(from, to);
 		};
 
 		_['public'].Search=function (keyword) {
 			let query=String(keyword??'').toLowerCase();
-			return _(this).m_messages.map((message, index) => new ArchiveHit(index, message))
-				.filter((entry) => entry.Text.toLowerCase().includes(query));
+			return (_(this).m_messages).map((message, index) => new ArchiveHit(index, message))
+				.filter((entry) => (entry.Text).toLowerCase().includes(query));
 		};
 
 		_['public'].Count=0;
 		_['protected'].m_messages=null;
+	});
+
+	var HistoryEntry=Function.extend(Object, function () {
+		var _=this(HistoryEntry);
+		HistoryEntry=_[HistoryEntry];
+
+		function HistoryEntry(index, message) {
+			_['base'].apply(this, arguments);
+			this.Index=index;
+			this.Sender=(message.Sender).Name;
+			this.Text=message.Text;
+			if (null!=message.Attachment) {
+				this.Attachment=message.Attachment;
+			}
+		}
+
+		_['public'].Index=0;
+		_['public'].Sender='';
+		_['public'].Text='';
+		_['public'].Attachment=null;
 	});
 
 	var ArchiveHit=Function.extend(Object, function () {
@@ -688,7 +758,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		function ArchiveHit(index, message) {
 			_['base'].apply(this, arguments);
 			this.Index=index;
-			this.Sender=message.Sender.Name;
+			this.Sender=(message.Sender).Name;
 			this.Text=message.Text;
 			this.HasAttachment=null!=message.Attachment;
 		}
