@@ -437,6 +437,10 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			this.Budget=new Budget(turn.Retrial.Left);
 			this.Control=new Control(turn);
 			this.Memo=new MemoAccess(memo);
+			this.Memo.Directive=new DirectiveAccess(memo);
+			this.Memo.LongTerm=new LongTermAccess(memo);
+			this.Memo.Hot=new HotAccess(memo);
+			this.Memo.Context=new ContextAccess(memo);
 			this.Archive=new ArchiveAccess(turn.Context.Messages.filter((entry) => entry!==turn.Context.Message));
 		}
 
@@ -563,10 +567,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 		function MemoAccess(memo) {
 			_['base'].apply(this, arguments);
-			this.Directive=new DirectiveAccess(memo);
-			this.LongTerm=new LongTermAccess(memo);
-			this.Hot=new HotAccess(memo);
-			this.Context=new ContextAccess(memo);
 			_(this).m_memo=memo;
 		}
 
@@ -581,13 +581,12 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['protected'].m_memo=null;
 	});
 
-	var DirectiveAccess=Function.extend(Object, function () {
+	var DirectiveAccess=Function.extend(MemoAccess, function () {
 		var _=this(DirectiveAccess);
 		DirectiveAccess=_[DirectiveAccess];
 
 		function DirectiveAccess(memo) {
 			_['base'].apply(this, arguments);
-			_(this).m_memo=memo;
 		}
 
 		_['public'].Get=function () {
@@ -597,17 +596,14 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Set=function (value) {
 			_(this).m_memo.SetDirective(value);
 		};
-
-		_['protected'].m_memo=null;
 	});
 
-	var LongTermAccess=Function.extend(Object, function () {
+	var LongTermAccess=Function.extend(MemoAccess, function () {
 		var _=this(LongTermAccess);
 		LongTermAccess=_[LongTermAccess];
 
 		function LongTermAccess(memo) {
 			_['base'].apply(this, arguments);
-			_(this).m_memo=memo;
 		}
 
 		_['public'].Learn=function (key, value) {
@@ -633,17 +629,14 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].PruneDeadEnds=function (indices) {
 			_(this).m_memo.PruneDeadEnds(indices);
 		};
-
-		_['protected'].m_memo=null;
 	});
 
-	var HotAccess=Function.extend(Object, function () {
+	var HotAccess=Function.extend(MemoAccess, function () {
 		var _=this(HotAccess);
 		HotAccess=_[HotAccess];
 
 		function HotAccess(memo) {
 			_['base'].apply(this, arguments);
-			_(this).m_memo=memo;
 		}
 
 		_['public'].Set=function (key, value, ttlTurns) {
@@ -653,24 +646,19 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Remove=function (key) {
 			_(this).m_memo.RemoveHot(key);
 		};
-
-		_['protected'].m_memo=null;
 	});
 
-	var ContextAccess=Function.extend(Object, function () {
+	var ContextAccess=Function.extend(MemoAccess, function () {
 		var _=this(ContextAccess);
 		ContextAccess=_[ContextAccess];
 
 		function ContextAccess(memo) {
 			_['base'].apply(this, arguments);
-			_(this).m_memo=memo;
 		}
 
 		_['public'].Select=function (policy) {
 			_(this).m_memo.SetContextPolicy(policy?.RecentCount, policy?.ArchiveIds);
 		};
-
-		_['protected'].m_memo=null;
 	});
 
 	var ArchiveAccess=Function.extend(Object, function () {
