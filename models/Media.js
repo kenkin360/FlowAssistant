@@ -37,35 +37,6 @@ var Media=Function.extend(Object, function () {
 		return new Media(value);
 	};
 
-	Media.GetContentAsync=async function (media) {
-		if (0<(media?.base64?.length??0)) {
-			if (0<(media?.mimeType?.length??0)) {
-				return media;
-			}
-		}
-		if (0===(media?.mediaId?.length??0)) {
-			ThrowHelper.Throw('Media has neither content nor a mediaId.');
-		}
-		let content=await Flow.media.getBase64({mediaId:media.mediaId});
-		if (0===(content?.base64?.length??0)) {
-			ThrowHelper.Throw('Flow did not return media content.');
-		}
-		let mimeType=content.mimeType??media.mimeType;
-		if (0===(mimeType?.length??0)) {
-			ThrowHelper.Throw('Flow did not return a media MIME type.');
-		}
-		return {...media, ...content, mimeType};
-	};
-
-	Media.CreateAsync=async function (value) {
-		let content=await Media.GetContentAsync(value);
-		if (false===/^image\//.test(content.mimeType)) {
-			return Media.From(content);
-		}
-		let dimensions=await Media.Image.GetDimensionsAsync(content);
-		return new Media.Image({...content, width:dimensions.Width, height:dimensions.Height});
-	};
-
 	_['public'].ToBase64=async function () {
 		let bytes=new Uint8Array(await this.Data.arrayBuffer());
 		let parts=[];
@@ -88,66 +59,11 @@ var Media=Function.extend(Object, function () {
 	var Image=Function.extend(Media, function () {
 		var _=this(Image);
 		Image=_[Image];
-
 		function Image(value) {
 			_['base'].apply(this, arguments);
 			this.Width=value.width??null;
 			this.Height=value.height??null;
 		}
-
-		Image.GetDimensionsAsync=async function (value) {
-			let width=value?.width??value?.Width;
-			let height=value?.height??value?.Height;
-			if ((0<width)&&(0<height)) {
-				return new Dimensions(width, height);
-			}
-			let source=new globalThis.Image();
-			let url=null!=value?.Data?URL.createObjectURL(value.Data):null;
-			try {
-				source.src=url??`data:${value.mimeType};base64,${value.base64}`;
-				await source.decode();
-				if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
-					ThrowHelper.Throw('Unable to read image dimensions.');
-				}
-				return new Dimensions(source.naturalWidth, source.naturalHeight);
-			}
-			finally {
-				if (null!=url) {
-					URL.revokeObjectURL(url);
-				}
-			}
-		};
-
-		Image.GetAspectRatio=function (dimensions) {
-			let a=dimensions.Width;
-			let b=dimensions.Height;
-			for (; 0!==b; ) {
-				[a, b]=[b, a%b];
-			}
-			return `${dimensions.Width/a}:${dimensions.Height/a}`;
-		};
-
-		Image.CreateAsync=async function (request, selected, version) {
-			let image=true===request.UseCurrentImage?selected:null;
-			let mediaId=image?.MediaId;
-			let ratio=request.AspectRatio;
-			if ((null==ratio)||('original'===ratio)) {
-				ratio=null!=image?Image.GetAspectRatio(await Image.GetDimensionsAsync(image)):undefined;
-			}
-			if ((null!=image)&&(0===(mediaId?.length??0))) {
-				let upload=await Flow.upload({base64:await image.ToBase64(), mimeType:image.MimeType, name:image.Title});
-				mediaId=upload.mediaId;
-			}
-			let result=await Flow.generate.image({prompt:request.Prompt
-				, referenceImageMediaIds:null!=mediaId?[mediaId]:undefined
-				, aspectRatio:ratio, modelDisplayName:'🍌 Nano Banana 2.1'});
-			result=await Media.GetContentAsync(result);
-			let dimensions=await Image.GetDimensionsAsync(result);
-			return new Image({id:`ver_${Date.now()}`, base64:result.base64
-				, mimeType:result.mimeType, mediaId:result.mediaId
-				, width:dimensions.Width, height:dimensions.Height
-				, title:null!=version?`Modified version #${version}`:'Generated image'});
-		};
 
 		_['public'].Width=null;
 		_['public'].Height=null;
