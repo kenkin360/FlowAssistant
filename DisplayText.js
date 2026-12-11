@@ -53,6 +53,7 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 		, thinking: 'Thinking…'
 		, waiting: 'Waiting to start…'
 		, stopped: 'Stopped'
+		, failure: 'Unable to complete the request. See Debug for the error details.'
 	};
 
 	_['public'].Locale=null;
