@@ -27,8 +27,8 @@ var Conversation=Function.extend(Object, function () {
 		return _(this).m_messages;
 	};
 
-	_['protected'].Add=function (sender, text, attachment) {
-		let message=new Message(`${sender.Name}_${Date.now()}_${Math.random()}`, sender, text, new Date(), attachment);
+	_['protected'].Add=function (sender, content, parent) {
+		let message=new Message(`${sender.Name}_${Date.now()}_${Math.random()}`, sender, content, new Date(), parent);
 		_(this).m_messages=[..._(this).m_messages, message];
 		return message;
 	};
@@ -67,11 +67,16 @@ var Conversation=Function.extend(Object, function () {
 		}
 	};
 
-	_['public'].Post=function (sender, text, attachment) {
+	_['public'].Post=function (sender, content, parent) {
 		if (false===_(this).m_participants.has(sender)) {
 			throw new Error('Sender is not in this conversation.');
 		}
-		let message=_(this).Add(sender, text, attachment);
+		if (null!=parent) {
+			if (false===_(this).m_messages.includes(parent)) {
+				throw new Error('Parent is not in this conversation.');
+			}
+		}
+		let message=_(this).Add(sender, content, parent);
 		_(this).Notify();
 		return message;
 	};
@@ -92,56 +97,63 @@ var Conversation=Function.extend(Object, function () {
 		$this.Notify();
 	};
 
-	_['public'].Receive=function (sender, value, attachment, participant) {
+	_['public'].Receive=function (participant, inputs) {
 		let $this=_(this);
-		if ((false===$this.m_participants.has(sender))||(false===$this.m_participants.has(participant))) {
-			throw new Error('Both participants must be in this conversation.');
+		if (false===$this.m_participants.has(participant)) {
+			throw new Error('Recipient is not in this conversation.');
 		}
-		let message=String(value??'').trim();
-		if (''===message) {
+		if (false===Array.isArray(inputs)) {
+			throw new Error('Inputs must be an array of messages.');
+		}
+		if (0===inputs.length) {
 			return Promise.resolve();
 		}
-		let turn=new AbortController();
-		let turns=$this.m_turns.get(participant);
-		if (null==turns) {
-			turns=new Set(); $this.m_turns.set(participant, turns);
+		if (false===inputs.every((entry) => $this.m_messages.includes(entry))) {
+			throw new Error('Input is not in this conversation.');
 		}
+		let turn=new AbortController();
+		let turns=$this.m_turns.get(participant)??new Set();
+		$this.m_turns.set(participant, turns);
 		turns.add(turn);
-		let received=this.Post(sender, message, attachment);
 		let previous=$this.m_waiting.get(participant)??Promise.resolve();
-		let work=previous.then(async () => {
-			if (true===turn.signal.aborted) {
-				return;
-			}
-			let history=this.GetMessages();
-			let index=history.indexOf(received);
-			let messages=index<0?history:history.filter((entry, position) => (position<=index)||(entry.Sender===participant));
-			await participant.Process(received, messages, turn, (text, resultAttachment) => this.Post(participant, text, resultAttachment));
-		}).catch((error) => {
+		let work=previous.then(() => $this.DeliverAsync(participant, inputs, turn)).catch((error) => {
 			if (false===turn.signal.aborted) {
 				ThrowHelper.Report(error, 'Conversation error:');
 			}
-		}).finally(() => {
-			turns.delete(turn);
-			if (0===turns.size) {
-				if ($this.m_turns.get(participant)===turns) {
-					$this.m_turns.delete(participant);
-				}
-			}
-			if ($this.m_waiting.get(participant)===work) {
-				$this.m_waiting.delete(participant);
-			}
-			$this.Notify();
-		});
+		}).finally(() => $this.CompleteTurn(participant, turns, turn, work));
 		$this.m_waiting.set(participant, work);
 		return work;
+	};
+
+	_['protected'].DeliverAsync=async function (participant, inputs, turn) {
+		if (true===turn.signal.aborted) {
+			return;
+		}
+		let history=this.GetMessages();
+		let index=history.indexOf(inputs.at(-1));
+		let messages=index<0?history:history.filter((entry, position) => (position<=index)||(entry.Sender===participant));
+		await participant.Process(inputs, messages, turn, (content) => this.Post(participant, content));
+	};
+
+	_['protected'].CompleteTurn=function (participant, turns, turn, work) {
+		let $this=_(this);
+		turns.delete(turn);
+		if (0===turns.size) {
+			if ($this.m_turns.get(participant)===turns) {
+				$this.m_turns.delete(participant);
+			}
+		}
+		if ($this.m_waiting.get(participant)===work) {
+			$this.m_waiting.delete(participant);
+		}
+		$this.Notify();
 	};
 
 	_['public'].ReportResult=function (participant, event, value) {
 		let $this=_(this);
 		let previous=$this.m_waiting.get(participant)??Promise.resolve();
 		let work=previous.then(() => participant.Notify(event, value, this.GetMessages(), null
-			, (text, attachment) => this.Post(participant, text, attachment)))
+			, (content) => this.Post(participant, content)))
 			.catch((error) => ThrowHelper.Report(error, 'Conversation error:')).finally(() => {
 				if ($this.m_waiting.get(participant)===work) {
 					$this.m_waiting.delete(participant);
