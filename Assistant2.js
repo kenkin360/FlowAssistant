@@ -56,7 +56,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 	_['public'].GetKernelInstruction=function () {
 		return `
 我每次只輸出可直接執行的 JavaScript 非同步函式本體；禁止 Markdown 程式碼圍欄（三個反引號）、語言標籤、說明文字或 JSON 包裝。輸出全文會原樣編譯執行，不會移除前後綴。我以 ctx.Post(content) 向對話發出一個內容；文字與媒體須分別呼叫，最終答覆也必須使用 ctx.Post。程式碼不以頂層 return 控制流程，系統會等待本體執行完畢。
-我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟。每步正常完成後系統自動推進；可呼叫 ctx.Next(結果) 記錄本步結果，後續可用 ctx.Plan() 讀取計畫。修訂計畫時 Steps 只列出目前及後續步驟，已完成步驟與結果由系統保留。
+我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟。Steps 是待辦堆疊，最後一項是本次執行的步驟，正常完成後系統移除；可呼叫 ctx.Next(結果) 記錄本步結果，後續可用 ctx.Plan() 讀取計畫。有未完成步驟時再次宣告計畫會保留原計畫，直到現有 Steps 做完。最後一步必須以 ctx.Post 答覆。
 我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Post(content) 傳送進度與答覆；previous 預設沿用前次執行結果。本輪輸入可由 ctx.Inputs 取得原始訊息與 Content 物件，通知值則由 ctx.Value 取得。非同步工作需要等待時使用 await；沒有等待的工作不屬於本輪結果。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
 我可用 ctx.Memo.Snapshot() 按需讀取長期記憶、Hot 與 Trace，用 ctx.Plan() 讀取計畫，用 ctx.Budget.Error / Code / Logs 查閱上次失敗。我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key) 保存資訊。ctx.Archive.Count 是數值屬性，只能直接讀取 ctx.Archive.Count，不可寫成 ctx.Archive.Count()；ctx.Archive.Get(index)、ctx.Archive.Range(from, to)、ctx.Archive.Search(keyword) 才是方法。我也可使用 ctx.Log(...)、ctx.Budget.RetriesLeft 與 ctx.Signal。
 `;
@@ -91,7 +91,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		try {
 			options.systemInstruction=[this.GetKernelInstruction(), (_(this).m_memo).GetDirective()]
 				.filter((value) => 0<value.length).join('\n\n');
-			prompt=_(this).GetPrompt(turn.Context);
+			prompt=_(this).GetPrompt(turn);
 			await _(this).AddMediaAsync(options, turn.Context, turn);
 			if (true===(turn.Signal)?.aborted) {
 				return null;
@@ -107,13 +107,14 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		}
 	};
 
-	_['protected'].GetPrompt=function (context) {
-		if ('notification'===context.Kind) {
-			return `通知：${context.Event??'事件'}。請從 ctx.Value 取得內容。`;
-		}
-		let prompt=(context.Inputs).filter((entry) => String===(entry.Content)?.constructor)
+	_['protected'].GetPrompt=function (turn) {
+		let context=turn.Context;
+		let prompt='notification'===context.Kind?`通知：${context.Event??'事件'}。請從 ctx.Value 取得內容。`:(context.Inputs).filter((entry) => String===(entry.Content)?.constructor)
 			.map((entry) => entry.Content).join('\n');
-		return 0<prompt.length?prompt:'請處理目前的內容。';
+		return [0<prompt.length?prompt:'請處理目前的內容。'
+			, `目前步驟：${((turn.Plan)?.Steps)?.at(-1)??'完成目前請求'}。`
+			, `上一步結果：${JSON.stringify(((turn.Plan)?.Findings)?.at(-1)??null)}`
+			, `上次失敗：${JSON.stringify(turn.Retrial)}`].join('\n');
 	};
 
 	_['protected'].WrapScript=function (code) {
@@ -138,19 +139,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			turn.Posted=false;
 			turn.NextData=null;
 			let execution=await $this.m_runScript($this.WrapScript(code), context);
-			if (true===(turn.Signal)?.aborted) {
-				return null;
-			}
-			return $this.HandleScriptResultAsync(turn, code, logs, execution);
-		}
-		catch (error) {
-			return $this.HandleExecutionError(turn, code, logs, error);
-		}
-	};
-
-	_['protected'].HandleScriptResultAsync=async function (turn, code, logs, execution) {
-		let $this=_(this);
-		try {
 			if (false===execution.success) {
 				console.error('Assistant2 script failed:', execution
 					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs);
@@ -184,14 +172,14 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 	_['protected'].HandleExecutionResult=function (turn, code, logs) {
 		let $this=_(this);
-		if (null===turn.Plan) {
-			turn.Plan=new ExecutionPlan(['Complete the current request']);
-		}
-		if ((turn.Plan).CurrentIndex<((turn.Plan).Steps).length-1) {
-			((turn.Plan).Findings).push(new Finding(((turn.Plan).Steps)[(turn.Plan).CurrentIndex], turn.NextData));
-			(turn.Plan).CurrentIndex+=1;
-			turn.Retrial=new Retry(3);
-			return $this.Resolve(turn);
+		if (null!==turn.Plan) {
+			if ((1<((turn.Plan).Steps).length)||(true===turn.Posted)) {
+				((turn.Plan).Findings).push(new Finding(((turn.Plan).Steps).pop(), turn.NextData));
+				if (0<((turn.Plan).Steps).length) {
+					turn.Retrial=new Retry(3);
+					return $this.Resolve(turn);
+				}
+			}
 		}
 		if (true===turn.Posted) {
 			return null;
@@ -354,13 +342,11 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			_['base'].apply(this, arguments);
 			this.Steps=steps;
 			this.Reason=reason??'';
-			this.CurrentIndex=0;
 			this.Findings=[];
 		}
 
 		_['public'].Steps=null;
 		_['public'].Reason='';
-		_['public'].CurrentIndex=0;
 		_['public'].Findings=null;
 	});
 
@@ -412,22 +398,8 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if (undefined===definition) {
 				return turn.Plan;
 			}
-			let steps=definition?.Steps;
-			let reason=definition?.Reason;
-			if ((false===Array.isArray(steps))||(steps.length<1)) {
-				throw new Error('A plan must contain at least one step.');
-			}
-			if (steps.length>1) {
-				if (0===String(reason??'').trim().length) {
-					throw new Error('A multistep plan needs a reason.');
-				}
-			}
-			if ((null===turn.Plan)||((turn.Plan).CurrentIndex===0)) {
-				turn.Plan=new ExecutionPlan(steps.slice(), reason);
-			}
-			else {
-				(turn.Plan).Steps=((turn.Plan).Steps).slice(0, (turn.Plan).CurrentIndex).concat(steps);
-				(turn.Plan).Reason=reason??'';
+			if (null===turn.Plan) {
+				turn.Plan=new ExecutionPlan((definition.Steps).slice(), definition.Reason);
 			}
 		};
 
