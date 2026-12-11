@@ -64,47 +64,34 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if ((turn.Retrial).Left<1) {
 			return $this.CompleteFailure(turn);
 		}
-		let request=await $this.PrepareRequestAsync(turn);
-		if (true===(turn.Signal)?.aborted) {
-			return null;
+		let raw;
+		try {
+			raw=await $this.RequestCodeAsync(turn);
 		}
-		if (0===(request.Prompt).length) {
-			return null;
+		catch (error) {
+			return $this.Retry(turn, null, String(error?.message??error), []);
 		}
-		let raw=await $this.GenerateTextAsync(turn, request);
-		if (true===(turn.Signal)?.aborted) {
+		if ((true===(turn.Signal)?.aborted)||(null===raw)) {
 			return null;
 		}
 		console.log('Assistant2 response:', 'Code:', raw);
-		return $this.ExecuteAsync(turn, Assistant2.StripCodeFence(raw));
+		return $this.ExecuteAsync(turn, raw);
 	};
 
-	_['protected'].PrepareRequestAsync=async function (turn) {
+	_['protected'].RequestCodeAsync=async function (turn) {
+		let request;
+		let phase='request preparation';
 		try {
-			return await _(this).BuildRequest(turn);
+			request=await _(this).BuildRequest(turn);
+			if ((true===(turn.Signal)?.aborted)||(0===(request.Prompt?.length??0))) {
+				return null;
+			}
+			phase='text generation';
+			return (await (Flow.generate).text(request.Prompt, request.Options))?.text;
 		}
 		catch (error) {
-			console.error('Assistant2 request preparation failed:', error
-				, 'Conversation:', turn.Context, 'Plan:', turn.Plan, 'Memo:', (_(this).m_memo).Snapshot());
-			throw error;
-		}
-	};
-
-	_['protected'].GenerateTextAsync=async function (turn, request) {
-		let generationOptions;
-		try {
-			generationOptions=JSON.parse(JSON.stringify(request.Options));
-		}
-		catch (error) {
-			console.error('Assistant2 text options failed:', error, 'Options:', request.Options);
-			throw error;
-		}
-		try {
-			return (await (Flow.generate).text(request.Prompt, generationOptions))?.text;
-		}
-		catch (error) {
-			console.error('Assistant2 text generation failed:', error
-				, 'Prompt:', request.Prompt, 'Options:', request.Options
+			console.error(`Assistant2 ${phase} failed:`, error
+				, 'Prompt:', request?.Prompt, 'Options:', request?.Options, 'Conversation:', turn.Context
 				, 'Plan:', turn.Plan, 'Memo:', (_(this).m_memo).Snapshot());
 			throw error;
 		}
@@ -151,7 +138,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if (false===execution.success) {
 				console.error('Assistant2 script failed:', execution
 					, 'Code:', code, 'Plan:', turn.Plan, 'Logs:', logs);
-				return $this.Retry(turn, code, String(execution.stack??execution.error), logs);
+				return $this.Retry(turn, code, $this.FormatError(execution.error, execution.stack), logs);
 			}
 			let returned=await execution.result;
 			if (true===(turn.Signal)?.aborted) {
@@ -169,7 +156,13 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			return null;
 		}
 		ThrowHelper.Report(error, 'Assistant2 execution failed:');
-		return _(this).Retry(turn, code, String(error?.stack??error?.message??error), logs);
+		return _(this).Retry(turn, code, _(this).FormatError(error), logs);
+	};
+
+	_['protected'].FormatError=function (error, stack) {
+		let message=error?.message??String(error??'Unknown error');
+		let trace=stack??error?.stack;
+		return null==trace?message:`${message}\n${trace}`;
 	};
 
 	_['protected'].HandleExecutionResult=function (turn, returned, code, logs) {
@@ -189,7 +182,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if (false===(turn.Plan).IsLastStep()) {
 			return $this.Retry(turn, code, 'An unfinished plan must return ctx.Next.', logs);
 		}
-		if ((undefined!==returned)||(true===turn.Posted)) {
+		if (true===turn.Posted) {
 			return returned;
 		}
 		return $this.Retry(turn, code, 'The script finished without calling ctx.Post.', logs);
@@ -217,7 +210,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		let data={Turn:snapshot.Turn};
 		_(this).AddMemo(data, parts, snapshot);
 		let prompt=_(this).AddContext(data, turn.Context, snapshot.ContextPolicy);
-		await _(this).AddMediaAsync(data, options, turn.Context);
+		await _(this).AddMediaAsync(data, options, turn.Context, turn);
 		_(this).AddProgress(data, turn, snapshot);
 		parts.push(JSON.stringify(data));
 		options.systemInstruction=parts.join('\n\n');
@@ -259,7 +252,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if (null!=(context.Message).Attachment) {
 			data.Attachment=(context.Message).Attachment;
 		}
-		return (context.Message).Text;
+		return (context.Message).Text??(null!=(context.Message).Attachment?'請處理附件。':'');
 	};
 
 	_['protected'].GetArchiveIndices=function (count, policy) {
@@ -272,23 +265,31 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			.sort((left, right) => left-right);
 	};
 
-	_['protected'].AddMediaAsync=async function (data, options, context) {
+	_['protected'].AddMediaAsync=async function (data, options, context, turn) {
 		let attachment=(context.Message)?.Attachment??context.Value;
 		let media=attachment instanceof Media?attachment:_(this).m_getMedia();
 		if (media instanceof Media) {
 			data.Media=media;
 			if (null!=media.Data) {
-				await _(this).AddMediaInputAsync(options, media);
+				await _(this).AddMediaInputAsync(options, media, turn);
 			}
 		}
 	};
 
-	_['protected'].AddMediaInputAsync=async function (options, media) {
+	_['protected'].AddMediaInputAsync=async function (options, media, turn) {
+		if ((false===(media instanceof Media.Image))&&(false===(media instanceof Media.Video))) {
+			return;
+		}
+		if (turn.Media!==media) {
+			let input=new MediaInput(await media.ToBase64(), media.MimeType);
+			turn.Media=media;
+			turn.MediaInput=input;
+		}
 		if (media instanceof Media.Image) {
-			options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
+			options.images=[turn.MediaInput];
 		}
 		else if (media instanceof Media.Video) {
-			options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
+			options.videos=[turn.MediaInput];
 		}
 	};
 
@@ -308,12 +309,6 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 	_['protected'].ExplainFailure=function (turn) {
 		return 'Unable to complete the request. See Debug for the error details.';
-	};
-
-	Assistant2.StripCodeFence=function (value) {
-		let code=String(value??'').trim();
-		let match=/^```(?:javascript|js)?\s*\n([\s\S]*?)\n```$/i.exec(code);
-		return null===match?code:match[1];
 	};
 
 	_['protected'].m_execute=null;
@@ -399,6 +394,8 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		_['public'].Posted=false;
 		_['public'].Plan=null;
 		_['public'].Retrial=null;
+		_['public'].Media=null;
+		_['public'].MediaInput=null;
 	});
 
 	var Retry=Function.extend(Object, function () {
@@ -512,10 +509,14 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 			if ((null===turn.Plan)||((turn.Plan).CurrentIndex===0)) {
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 			}
-			else if (JSON.stringify((turn.Plan).Steps)!==JSON.stringify(steps)) {
-				let findings=(turn.Plan).Findings;
-				turn.Plan=new ExecutionPlan(steps.slice(), reason);
-				(turn.Plan).Findings=findings;
+			else {
+				let plan=turn.Plan;
+				if ((steps.length<plan.CurrentIndex+1)
+					|| (false===steps.slice(0, plan.CurrentIndex).every((step, index) => step===(plan.Steps)[index]))) {
+					throw new Error('A revised plan must preserve completed steps.');
+				}
+				plan.Steps=steps.slice();
+				plan.Reason=reason??'';
 			}
 		};
 

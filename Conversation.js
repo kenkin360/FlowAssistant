@@ -98,7 +98,7 @@ var Conversation=Function.extend(Object, function () {
 			throw new Error('Both participants must be in this conversation.');
 		}
 		let message=String(value??'').trim();
-		if (''===message) {
+		if ((0===message.length)&&(null==attachment)) {
 			return Promise.resolve();
 		}
 		let turn=new AbortController();
@@ -107,7 +107,7 @@ var Conversation=Function.extend(Object, function () {
 			turns=new Set(); $this.m_turns.set(participant, turns);
 		}
 		turns.add(turn);
-		let received=this.Post(sender, message, attachment);
+		let received=this.Post(sender, 0===message.length?null:message, attachment);
 		let previous=$this.m_waiting.get(participant)??Promise.resolve();
 		let work=previous.then(async () => {
 			if (true===turn.signal.aborted) {

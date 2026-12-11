@@ -6,7 +6,7 @@ var Message=Function.extend(Object, function () {
 		_['base'].apply(this, arguments);
 		this.Id=id??null;
 		this.Sender=sender??null;
-		this.Text=text??'';
+		this.Text=text??null;
 		this.Timestamp=timestamp??null;
 		this.Attachment=attachment??null;
 	}
@@ -17,7 +17,7 @@ var Message=Function.extend(Object, function () {
 
 	_['public'].Id=null;
 	_['public'].Sender=null;
-	_['public'].Text='';
+	_['public'].Text=null;
 	_['public'].Timestamp=null;
 	_['public'].Attachment=null;
 });
