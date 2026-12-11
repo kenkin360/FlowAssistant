@@ -11,18 +11,6 @@ var Editor=Function.extend(ViewBase, function () {
 		$this.m_mediaHistory=[];
 		$this.m_selectedMediaId=null;
 		$this.m_generating=false;
-		this.ImageService=new ImageService(async (image) => {
-			let source=new Image();
-			source.src=`data:${image.mimeType};base64,${image.base64}`;
-			await source.decode();
-			if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
-				ThrowHelper.Throw('Unable to read image dimensions.');
-			}
-			return new Dimensions(source.naturalWidth, source.naturalHeight);
-		});
-		this.VideoService=new VideoService();
-		props.Workspace.Modules.Register('ImageService', this.ImageService);
-		props.Workspace.Modules.Register('VideoService', this.VideoService);
 	}
 
 	Editor.Name='Editor';
@@ -51,8 +39,8 @@ var Editor=Function.extend(ViewBase, function () {
 .ca-app .ca-pending button{width:100%;margin-top:6px}
 </style>
 <section class="ca-left"><div class="ca-toolbar"><strong data-i18n="editor">Editor</strong><div class="ca-buttons"><span class="ca-status" data-role="image-ratio"></span><button data-control="download" data-i18n="download">Download</button></div></div>
-   <div class="ca-view"><img data-role="image" alt="Target image" hidden><video data-role="video" controls playsinline preload="metadata" hidden></video><div class="ca-empty" data-role="empty"><span data-i18n="empty">No media selected. Load an image or describe an idea in chat.</span><p><button class="ca-primary" data-control="select" data-i18n="media">＋ Media</button> <button data-control="camera" data-i18n="camera">Camera</button></p></div><div class="ca-busy" data-role="generating" data-i18n="generating">Generating image…</div></div>
-   <div class="ca-history"><div class="ca-toolbar"><strong><span data-i18n="history">Media versions</span> (<span data-role="history-count">0</span>)</strong><div class="ca-buttons"><button data-control="select" data-i18n="media">＋ Media</button><button data-control="camera" data-i18n="camera">Camera</button></div></div><div class="ca-thumbs" data-role="history"></div></div>
+   <div class="ca-view"><img data-role="image" alt="Target image" hidden><video data-role="video" controls playsinline preload="metadata" hidden></video><div class="ca-empty" data-role="empty"><span data-i18n="empty">No media selected. Load an image or describe an idea in chat.</span><p><button class="ca-primary" data-control="select" data-i18n="media">＋ Media</button></p></div><div class="ca-busy" data-role="generating" data-i18n="generating">Generating image…</div></div>
+   <div class="ca-history"><div class="ca-toolbar"><strong><span data-i18n="history">Media versions</span> (<span data-role="history-count">0</span>)</strong><div class="ca-buttons"><button data-control="select" data-i18n="media">＋ Media</button></div></div><div class="ca-thumbs" data-role="history"></div></div>
    <div class="ca-toolbar"><span class="ca-status" data-i18n="ratio">Output ratio</span><div class="ca-buttons" data-role="ratios"><button data-ratio="original" data-i18n="original">Original</button><button data-ratio="16:9">16:9</button><button data-ratio="9:16">9:16</button><button data-ratio="1:1">1:1</button><button data-ratio="4:3">4:3</button><button data-ratio="3:4">3:4</button></div></div>
 <div class="ca-pending" data-role="pending"><span data-role="pending-count"></span><div data-role="pending-list"></div><div class="ca-prompt" data-role="pending-prompt"></div><button data-control="copy-prompt" data-i18n="copyPrompt">Copy prompt</button><button class="ca-primary" data-control="generate" data-i18n="generate">Generate image from confirmed changes</button></div></section>
 `;
@@ -142,29 +130,34 @@ var Editor=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].GetAttachment=function (value) {
-		return this.ImageService.GetAttachment(value);
+		if (value instanceof Media) {
+			return value;
+		}
+		if (value?.artifact instanceof Media) {
+			return value.artifact;
+		}
+		return value?.image instanceof Media?value.image:null;
 	};
 
 	_['public'].SelectMedia=async function () {
-		let media=await this.ImageService.Select();
-		for (let item of media) {
-			this.AddMedia(item);
+		let selected=await Flow.media.selectMultiple({filter:'all'});
+		let media=[];
+		for (let item of selected??[]) {
+			let content=await _(this).GetContentAsync(item);
+			let value={...content, id:`media_${Date.now()}_${media.length}`
+				, title:content.name??'Imported media'};
+			if (true===/^image\//.test(content.mimeType)) {
+				let dimensions=await _(this).GetDimensionsAsync(content);
+				value.width=dimensions.Width;
+				value.height=dimensions.Height;
+			}
+			media.push(this.AddMedia(Media.From(value)));
 		}
 		if (media.length>0) {
 			let conversation=this.props.Workspace.Conversation;
 			conversation.ReportResult(this.props.Workspace.TargetParticipant, 'Media selected', media.at(-1));
 		}
 		return media;
-	};
-
-	_['public'].CaptureImage=async function () {
-		let image=await this.ImageService.Capture();
-		if (null!=image) {
-			this.AddMedia(image);
-			let conversation=this.props.Workspace.Conversation;
-			conversation.ReportResult(this.props.Workspace.TargetParticipant, 'Camera image captured', image);
-		}
-		return image;
 	};
 
 	_['public'].GenerateImage=async function (request) {
@@ -175,7 +168,7 @@ var Editor=Function.extend(ViewBase, function () {
 		$this.m_generating=true;
 		this.props.Workspace.Notify();
 		try {
-			let image=await this.ImageService.Generate(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
+			let image=await _(this).CreateImageAsync(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
 			this.AddMedia(image);
 			let conversation=this.props.Workspace.Conversation;
 			conversation.ReportResult(this.props.Workspace.TargetParticipant, `Image generation completed: ${request.Prompt}`, image);
@@ -189,41 +182,146 @@ var Editor=Function.extend(ViewBase, function () {
 
 	_['public'].DownloadMedia=async function () {
 		let selected=this.GetActiveMedia();
-		if (selected instanceof Media.Video) {
-			return this.VideoService.Download(selected);
+		if (false===(selected instanceof Media)) {
+			return null;
 		}
-		if (selected instanceof Media.Image) {
-			return this.ImageService.Download(selected);
+		let mimeType=selected.MimeType;
+		let extension=mimeType.includes('jpeg')?'jpg':mimeType.includes('webm')?'webm'
+			:mimeType.includes('quicktime')?'mov':mimeType.startsWith('video/')?'mp4'
+			:mimeType.startsWith('image/')?'png':'bin';
+		let prefix=selected instanceof Media.Video?'generated_video_':'revised_concept_';
+		return Flow.download({base64:await selected.ToBase64(), mimeType:mimeType
+			, filename:`${prefix}${Date.now()}.${extension}`});
+	};
+
+	_['protected'].ToMediaResultAsync=async function (output, original, methodName) {
+		if ((null==output)||(output instanceof Media)) {
+			return output;
 		}
-		return null;
+		output=await _(this).GetResultContentAsync(output);
+		if (null==output?.data) {
+			if (0===(output?.base64?.length??0)) {
+				return null;
+			}
+		}
+		if (false===/^image\//.test(output.mimeType)) {
+			return Media.From(output);
+		}
+		if (null!=output.data) {
+			return Media.From(output);
+		}
+		let dimensions=await _(this).GetDimensionsAsync(output);
+		return new Media.Image({id:`local_${Date.now()}_${Math.random().toString(36).slice(2)}`
+			, base64:output.base64, mimeType:output.mimeType, width:dimensions.Width
+			, height:dimensions.Height, title:output.title??`${original?.title??'Image'} · ${methodName}`});
+	};
+
+	_['protected'].GetResultContentAsync=async function (output) {
+		if (null!=output?.data) {
+			return output;
+		}
+		if (0<(output?.base64?.length??0)) {
+			return output;
+		}
+		if ((0===(output?.mediaId?.length??0))||(0===(output?.mimeType?.length??0))) {
+			return output;
+		}
+		return _(this).GetContentAsync(output);
+	};
+
+	_['protected'].GetContentAsync=async function (media) {
+		if (0<(media?.base64?.length??0)) {
+			if (0<(media?.mimeType?.length??0)) {
+				return media;
+			}
+		}
+		if (0===(media?.mediaId?.length??0)) {
+			ThrowHelper.Throw('Media has neither content nor a mediaId.');
+		}
+		let content=await Flow.media.getBase64({mediaId:media.mediaId});
+		if (0===(content?.base64?.length??0)) {
+			ThrowHelper.Throw('Flow did not return media content.');
+		}
+		let mimeType=content.mimeType??media.mimeType;
+		if (0===(mimeType?.length??0)) {
+			ThrowHelper.Throw('Flow did not return a media MIME type.');
+		}
+		return {...media, ...content, mimeType};
+	};
+
+	_['protected'].GetDimensionsAsync=async function (image) {
+		let width=image?.width??image?.Width;
+		let height=image?.height??image?.Height;
+		if ((0<width)&&(0<height)) {
+			return new Dimensions(width, height);
+		}
+		let source=new Image();
+		source.src=`data:${image.mimeType};base64,${image.base64}`;
+		await source.decode();
+		if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
+			ThrowHelper.Throw('Unable to read image dimensions.');
+		}
+		return new Dimensions(source.naturalWidth, source.naturalHeight);
+	};
+
+	_['protected'].GetAspectRatio=function (dimensions) {
+		let a=dimensions.Width;
+		let b=dimensions.Height;
+		for (; 0!==b; ) {
+			[a, b]=[b, a%b];
+		}
+		return `${dimensions.Width/a}:${dimensions.Height/a}`;
+	};
+
+	_['protected'].CreateImageAsync=async function (request, selected, version) {
+		let image=true===request.UseCurrentImage?selected:null;
+		let mediaId=image?.MediaId;
+		let ratio=request.AspectRatio;
+		if ((null==ratio)||('original'===ratio)) {
+			ratio=null!=image?_(this).GetAspectRatio(await _(this).GetDimensionsAsync(image)):undefined;
+		}
+		if ((null!=image)&&(0===(mediaId?.length??0))) {
+			let upload=await Flow.upload({base64:await image.ToBase64(), mimeType:image.MimeType, name:image.Title});
+			mediaId=upload.mediaId;
+		}
+		let result=await Flow.generate.image({prompt:request.Prompt
+			, referenceImageMediaIds:null!=mediaId?[mediaId]:undefined
+			, aspectRatio:ratio, modelDisplayName:'🍌 Nano Banana 2.1'});
+		result=await _(this).GetContentAsync(result);
+		let dimensions=await _(this).GetDimensionsAsync(result);
+		return new Media.Image({id:`ver_${Date.now()}`, base64:result.base64
+			, mimeType:result.mimeType, mediaId:result.mediaId
+			, width:dimensions.Width, height:dimensions.Height
+			, title:null!=version?`Modified version #${version}`:'Generated image'});
+	};
+
+	_['protected'].CompleteInvocationAsync=async function (value, input, methodName) {
+		let member=null!=value?.artifact?'artifact':null!=value?.image?'image':null;
+		let output=null!=member?value[member]:value;
+		let media=await _(this).ToMediaResultAsync(output, input?.image, methodName);
+		if (false===(media instanceof Media)) {
+			return value;
+		}
+		this.AddMedia(media);
+		if (null!=member) {
+			value[member]=media;
+			return value;
+		}
+		return media;
 	};
 
 	_['public'].Invoke=async function (name, args, previous) {
 		let selected=this.GetActiveMedia();
 		let image=selected instanceof Media.Image?await this.GetLegacyMedia(selected):null;
 		let current=previous??this.GetCurrentMedia();
-		let media=current instanceof Media?current:this.ImageService.GetAttachment(current);
+		let media=current instanceof Media?current:this.GetAttachment(current);
 		let artifact=media===selected?image:null!=media?await this.GetLegacyMedia(media):current;
 		let input={
 			image
 			, artifact
 		};
-		let value;
-		if (name==='ImageService.Generate') {
-			value=await this.ImageService.Generate(args, selected, this.GetMediaHistory().length+1);
-		}
-		else if (name==='VideoService.Generate') {
-			value=await this.VideoService.Generate(args, selected);
-		}
-		else {
-			value=await this.props.Workspace.Modules.InvokeAsync(name, args, input);
-		}
-		value=await this.ImageService.CompleteInvocation(value, input, name);
-		let attachment=this.ImageService.GetAttachment(value);
-		if (null!=attachment) {
-			this.AddMedia(attachment);
-		}
-		return value;
+		let value=await this.props.Workspace.Modules.InvokeAsync(name, args, input);
+		return _(this).CompleteInvocationAsync(value, input, name);
 	};
 
 	'@@override'
@@ -250,7 +348,6 @@ var Editor=Function.extend(ViewBase, function () {
 		}
 		let controls=Object.assign(Object.create(null), {
 			select: () => this.SelectMedia()
-			, camera: () => this.CaptureImage()
 			, download: () => this.DownloadMedia()
 			, generate: () => this.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), this.GetActiveMedia() instanceof Media.Image))
 			, 'copy-prompt': () => navigator.clipboard.writeText(this.GetPrompt())
@@ -369,7 +466,4 @@ var Editor=Function.extend(ViewBase, function () {
 	_['protected'].m_mediaHistory=null;
 	_['protected'].m_selectedMediaId=null;
 	_['protected'].m_generating=false;
-
-	_['public'].ImageService=null;
-	_['public'].VideoService=null;
 });
