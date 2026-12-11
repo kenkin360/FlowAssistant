@@ -50,8 +50,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['Conversation', Bundle.SourceUrl('Conversation.js')]
 		, ['HtmlNode', 'https://esm.sh/gh/kenkin360/FlowerX/HtmlNode.js?raw']
 		, ['Modal', 'https://esm.sh/gh/kenkin360/FlowerX/Modal.js?raw']
-		, ['ImageService', Bundle.SourceUrl('ImageService.js')]
-		, ['VideoService', Bundle.SourceUrl('VideoService.js')]
 		, ['Message', Bundle.SourceUrl('models/Message.js')]
 		, ['Media', Bundle.SourceUrl('models/Media.js')]
 		, ['ImageGenerationRequest', Bundle.SourceUrl('models/ImageGenerationRequest.js')]
