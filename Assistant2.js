@@ -56,7 +56,7 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 	_['public'].GetKernelInstruction=function () {
 		return `
 我每次輸出一段非同步函式本體的 JavaScript 程式碼，以 ctx.Post(content) 向對話發出一個內容；文字與媒體須分別呼叫，最終答覆也必須使用 ctx.Post。程式碼不以頂層 return 控制流程，系統會等待本體執行完畢。
-我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟。每步正常完成後系統自動推進；可呼叫 ctx.Next(結果) 記錄本步結果，後續可用 ctx.Plan() 讀取計畫並根據結果調整。
+我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟。每步正常完成後系統自動推進；可呼叫 ctx.Next(結果) 記錄本步結果，後續可用 ctx.Plan() 讀取計畫。修訂計畫時 Steps 只列出目前及後續步驟，已完成步驟與結果由系統保留。
 我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Post(content) 傳送進度與答覆；previous 預設沿用前次執行結果。本輪輸入可由 ctx.Inputs 取得原始訊息與 Content 物件，通知值則由 ctx.Value 取得。非同步工作需要等待時使用 await；沒有等待的工作不屬於本輪結果。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
 我可用 ctx.Memo.Snapshot() 按需讀取長期記憶、Hot 與 Trace，用 ctx.Plan() 讀取計畫，用 ctx.Budget.Error / Code / Logs 查閱上次失敗。我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key) 保存資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，也可使用 ctx.Log(...)、ctx.Budget.RetriesLeft 與 ctx.Signal。
 `;
@@ -171,8 +171,9 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 		if (true===(turn.Signal)?.aborted) {
 			return null;
 		}
-		ThrowHelper.Report(error, 'Assistant2 execution failed:');
-		return _(this).Retry(turn, code, _(this).FormatError(error), logs);
+		let details=_(this).FormatError(error);
+		ThrowHelper.Report(details, 'Assistant2 execution failed:');
+		return _(this).Retry(turn, code, details, logs);
 	};
 
 	_['protected'].FormatError=function (error, stack) {
@@ -425,17 +426,9 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 				turn.Plan=new ExecutionPlan(steps.slice(), reason);
 			}
 			else {
-				_(this).RevisePlan(turn.Plan, steps, reason);
+				(turn.Plan).Steps=((turn.Plan).Steps).slice(0, (turn.Plan).CurrentIndex).concat(steps);
+				(turn.Plan).Reason=reason??'';
 			}
-		};
-
-		_['protected'].RevisePlan=function (plan, steps, reason) {
-			if ((steps.length<plan.CurrentIndex+1)
-				|| (false===steps.slice(0, plan.CurrentIndex).every((step, index) => step===(plan.Steps)[index]))) {
-				throw new Error('A revised plan must preserve completed steps.');
-			}
-			plan.Steps=steps.slice();
-			plan.Reason=reason??'';
 		};
 
 		_['public'].Next=function (data) {
