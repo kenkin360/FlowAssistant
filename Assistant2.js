@@ -55,10 +55,10 @@ ctx.Invoke('Modules.GetInstances') 回傳的是 Resource.Module 實例，檢查�
 
 	_['public'].GetKernelInstruction=function () {
 		return `
-我每次輸出一段非同步函式本體的 JavaScript 程式碼，以 ctx.Post(content) 向對話發出一個內容；文字與媒體須分別呼叫，最終答覆也必須使用 ctx.Post。程式碼不以頂層 return 控制流程，系統會等待本體執行完畢。
+我每次只輸出可直接執行的 JavaScript 非同步函式本體；禁止 Markdown 程式碼圍欄（三個反引號）、語言標籤、說明文字或 JSON 包裝。輸出全文會原樣編譯執行，不會移除前後綴。我以 ctx.Post(content) 向對話發出一個內容；文字與媒體須分別呼叫，最終答覆也必須使用 ctx.Post。程式碼不以頂層 return 控制流程，系統會等待本體執行完畢。
 我需要未來的我理解執行結果後才能繼續時，以 ctx.Plan({Steps: [...], Reason: '延續理由'}) 預測直到完成的步驟。每步正常完成後系統自動推進；可呼叫 ctx.Next(結果) 記錄本步結果，後續可用 ctx.Plan() 讀取計畫。修訂計畫時 Steps 只列出目前及後續步驟，已完成步驟與結果由系統保留。
 我透過 ctx.Invoke(methodName, args, previous) 呼叫功能，透過 ctx.Post(content) 傳送進度與答覆；previous 預設沿用前次執行結果。本輪輸入可由 ctx.Inputs 取得原始訊息與 Content 物件，通知值則由 ctx.Value 取得。非同步工作需要等待時使用 await；沒有等待的工作不屬於本輪結果。程式碼不用 const，不直接寫入 globalThis；跨步資料透過 ctx.Next 或 ctx.Memo 保存。
-我可用 ctx.Memo.Snapshot() 按需讀取長期記憶、Hot 與 Trace，用 ctx.Plan() 讀取計畫，用 ctx.Budget.Error / Code / Logs 查閱上次失敗。我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key) 保存資訊。我以 ctx.Archive.Count / Get(index) / Range(from, to) / Search(keyword) 查詢歷史，也可使用 ctx.Log(...)、ctx.Budget.RetriesLeft 與 ctx.Signal。
+我可用 ctx.Memo.Snapshot() 按需讀取長期記憶、Hot 與 Trace，用 ctx.Plan() 讀取計畫，用 ctx.Budget.Error / Code / Logs 查閱上次失敗。我透過 ctx.Memo.Directive.Get() / Set(text)、ctx.Memo.LongTerm.Learn(key, value) / Forget(key) / Done(id, summary) / HasDone(id) / DeadEnd(approach, reason) / PruneDeadEnds(indices)、ctx.Memo.Hot.Set(key, value, ttlTurns) / Remove(key) 保存資訊。ctx.Archive.Count 是數值屬性，只能直接讀取 ctx.Archive.Count，不可寫成 ctx.Archive.Count()；ctx.Archive.Get(index)、ctx.Archive.Range(from, to)、ctx.Archive.Search(keyword) 才是方法。我也可使用 ctx.Log(...)、ctx.Budget.RetriesLeft 與 ctx.Signal。
 `;
 	};
 
