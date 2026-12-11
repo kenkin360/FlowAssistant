@@ -10,7 +10,6 @@ var CognitiveMemo=Function.extend(Object, function () {
 		$this.m_milestones=new Map();
 		$this.m_deadEnds=[];
 		$this.m_hot=new Map();
-		$this.m_contextPolicy=new ContextPolicy(0, []);
 		$this.m_turnIndex=0;
 		$this.m_trace=[];
 		$this.m_lastResult=null;
@@ -76,18 +75,6 @@ var CognitiveMemo=Function.extend(Object, function () {
 		_(this).m_hot.delete(String(key));
 	};
 
-	_['public'].SetContextPolicy=function (recentCount, archiveIds) {
-		let policy=_(this).m_contextPolicy;
-		if (Number.isInteger(recentCount)) {
-			if (recentCount>=0) {
-				policy.RecentCount=Math.min(recentCount, 10);
-			}
-		}
-		if (Array.isArray(archiveIds)) {
-			policy.ArchiveIds=archiveIds.filter((id) => (Number.isInteger(id))?id>=0:false);
-		}
-	};
-
 	_['public'].BeginTurn=function () {
 		let $this=_(this);
 		$this.m_turnIndex+=1;
@@ -129,8 +116,7 @@ var CognitiveMemo=Function.extend(Object, function () {
 		}
 		return new Snapshot($this.m_turnIndex, $this.m_selfDirective
 			, new LongTermSnapshot([...$this.m_facts], [...$this.m_milestones], $this.m_deadEnds.slice())
-			, hot, new ContextPolicy($this.m_contextPolicy.RecentCount, $this.m_contextPolicy.ArchiveIds.slice())
-			, $this.m_trace.slice());
+			, hot, $this.m_trace.slice());
 	};
 
 	_['protected'].m_selfDirective='';
@@ -138,24 +124,9 @@ var CognitiveMemo=Function.extend(Object, function () {
 	_['protected'].m_milestones=null;
 	_['protected'].m_deadEnds=null;
 	_['protected'].m_hot=null;
-	_['protected'].m_contextPolicy=null;
 	_['protected'].m_turnIndex=0;
 	_['protected'].m_trace=null;
 	_['protected'].m_lastResult=null;
-
-	var ContextPolicy=Function.extend(Object, function () {
-		var _=this(ContextPolicy);
-		ContextPolicy=_[ContextPolicy];
-
-		function ContextPolicy(recentCount, archiveIds) {
-			_['base'].apply(this, arguments);
-			this.RecentCount=recentCount;
-			this.ArchiveIds=archiveIds;
-		}
-
-		_['public'].RecentCount=0;
-		_['public'].ArchiveIds=null;
-	});
 
 	var HotEntry=Function.extend(Object, function () {
 		var _=this(HotEntry);
@@ -239,13 +210,12 @@ var CognitiveMemo=Function.extend(Object, function () {
 		var _=this(Snapshot);
 		Snapshot=_[Snapshot];
 
-		function Snapshot(turn, directive, longTerm, hot, contextPolicy, trace) {
+		function Snapshot(turn, directive, longTerm, hot, trace) {
 			_['base'].apply(this, arguments);
 			this.Turn=turn;
 			this.SelfDirective=directive;
 			this.LongTerm=longTerm;
 			this.Hot=hot;
-			this.ContextPolicy=contextPolicy;
 			this.Trace=trace;
 		}
 
@@ -253,7 +223,6 @@ var CognitiveMemo=Function.extend(Object, function () {
 		_['public'].SelfDirective='';
 		_['public'].LongTerm=null;
 		_['public'].Hot=null;
-		_['public'].ContextPolicy=null;
 		_['public'].Trace=null;
 	});
 });

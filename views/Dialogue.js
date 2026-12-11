@@ -30,9 +30,10 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-message small{display:block;color:#a7b6cf;font-size:10px;margin-bottom:5px}
 .ca-app .ca-message img,.ca-app .ca-message video{max-width:100%;max-height:230px;display:block;margin:5px 0 8px;border-radius:5px}
 .ca-app .ca-message .ca-prompt{font-size:11px;border-top:1px solid #344563;margin-top:9px;padding-top:8px;color:#c5d1ef}
-.ca-app .ca-composer{flex:none;border-top:1px solid #263248;background:#101828;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.ca-app textarea{width:100%;min-height:64px;max-height:160px;resize:vertical;border:1px solid #354563;border-radius:9px;background:#090e19;color:#f3f5ff;padding:10px}
-.ca-app .ca-input-row{display:flex;gap:7px;align-items:flex-end}
+.ca-app .ca-divider{height:6px;flex:none;cursor:row-resize;background:#263248;touch-action:none}
+.ca-app .ca-composer{height:148px;min-height:96px;max-height:min(400px,65%);flex:none;background:#101828;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.ca-app textarea{width:100%;height:100%;resize:none;overflow-y:auto;border:1px solid #354563;border-radius:9px;background:#090e19;color:#f3f5ff;padding:10px}
+.ca-app .ca-input-row{display:flex;flex:1;min-height:0;gap:7px;align-items:flex-end}
 .ca-app .ca-input-row textarea{flex:1}
 .ca-app .ca-thinking{align-self:flex-start;max-width:88%;padding:10px 12px;background:#202447;border:1px solid #5140ef;border-radius:9px;color:#e5e7eb;font-size:12px}
 .ca-app .ca-thinking:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border:2px solid #a899ff;border-top-color:transparent;border-radius:50%;vertical-align:middle;animation:ca-spin .8s linear infinite}
@@ -43,7 +44,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-message-copy{flex:none;padding:1px 5px;font-size:10px;line-height:1.4;background:transparent;border:0;color:#b9c8e6}
 .ca-app .ca-source .ca-message-copy{color:#fff}
 </style>
-<section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div data-role="inputs" hidden></div><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
+<section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-divider" data-role="composer-divider" role="separator" aria-orientation="horizontal"></div><div class="ca-composer" data-role="composer"><div data-role="inputs" hidden></div><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
 `;
 	};
 
@@ -62,6 +63,34 @@ var Dialogue=Function.extend(ViewBase, function () {
 		}
 		(_(this).m_inputs).push(value);
 		_(this).ShowInputs();
+	};
+
+	_['protected'].HandleDrop=function (event) {
+		if (0===(event.dataTransfer?.files?.length??0)) {
+			return;
+		}
+		event.preventDefault();
+		for (let index=0; index<(event.dataTransfer.files).length; index++) {
+			let file=(event.dataTransfer.files)[index];
+			this.AddInput(Media.From({mimeType:file.type||'application/octet-stream', title:file.name, data:file}));
+		}
+	};
+
+	_['protected'].StartResize=function (event) {
+		let divider=this.Node('composer-divider');
+		let composer=this.Node('composer');
+		let start=event.clientY;
+		let height=composer.getBoundingClientRect().height;
+		divider.setPointerCapture(event.pointerId);
+		divider.onpointermove=(move) => {
+			let maximum=Math.min(400, (composer.parentElement).clientHeight*0.65);
+			composer.style.height=`${Math.max(Math.min(96, maximum), Math.min(maximum, height+start-move.clientY))}px`;
+		};
+		let stop=() => {
+			divider.onpointermove=divider.onpointerup=divider.onpointercancel=null;
+		};
+		divider.onpointerup=divider.onpointercancel=stop;
+		event.preventDefault();
 	};
 
 	_['protected'].ShowInputs=function () {
@@ -171,6 +200,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null==$this.m_root) {
 			return;
 		}
+		$this.BindInput();
 		$this.UpdateControls(workspace, text);
 		let messages=workspace.Conversation.GetMessages();
 		let pending=workspace.Conversation.GetParticipants().filter((participant) => workspace.Conversation.IsConsulting(participant));
@@ -191,6 +221,17 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null!=area) {
 			area.scrollTop=area.scrollHeight;
 		}
+	};
+
+	_['protected'].BindInput=function () {
+		let input=this.Node('input');
+		input.ondragover=(event) => {
+			if (true===event.dataTransfer?.types?.includes('Files')) {
+				event.preventDefault();
+			}
+		};
+		input.ondrop=(event) => _(this).HandleDrop(event);
+		this.Node('composer-divider').onpointerdown=(event) => _(this).StartResize(event);
 	};
 
 	_['protected'].UpdateControls=function (workspace, text) {

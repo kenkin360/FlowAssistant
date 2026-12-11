@@ -122,6 +122,7 @@ var Conversation=Function.extend(Object, function () {
 			}
 		}).finally(() => $this.CompleteTurn(participant, turns, turn, work));
 		$this.m_waiting.set(participant, work);
+		$this.Notify();
 		return work;
 	};
 
