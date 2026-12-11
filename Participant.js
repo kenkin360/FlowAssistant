@@ -7,7 +7,7 @@ var Participant=Function.extend(Object, function () {
 		this.Name=name;
 	}
 
-	_['public'].Process=function (message, messages, turn, post) {};
+	_['public'].Process=function (inputs, messages, turn, post) {};
 
 	_['public'].Notify=function () {};
 

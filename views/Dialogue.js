@@ -10,6 +10,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		$this.m_lastConsulting=null;
 		$this.m_lastLocale=null;
 		$this.m_urls=new Map();
+		$this.m_inputs=[];
 	}
 
 	Dialogue.Name='Dialogue';
@@ -42,7 +43,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-message-copy{flex:none;padding:1px 5px;font-size:10px;line-height:1.4;background:transparent;border:0;color:#b9c8e6}
 .ca-app .ca-source .ca-message-copy{color:#fff}
 </style>
-<section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
+<section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div data-role="inputs" hidden></div><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
 `;
 	};
 
@@ -53,6 +54,24 @@ var Dialogue=Function.extend(ViewBase, function () {
 			input.value='';
 		}
 		return value;
+	};
+
+	_['public'].AddInput=function (value) {
+		if (null==value) {
+			return;
+		}
+		(_(this).m_inputs).push(value);
+		_(this).ShowInputs();
+	};
+
+	_['protected'].ShowInputs=function () {
+		let node=this.Node('inputs');
+		if (null==node) {
+			return;
+		}
+		let values=_(this).m_inputs;
+		node.hidden=0===values.length;
+		node.textContent=values.map((value) => value?.Title??(value?.constructor)?.name??'Content').join(', ');
 	};
 
 	_['public'].GetUrl=function (media) {
@@ -76,7 +95,16 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Submit=function (workspace) {
-		return workspace.Conversation.Receive(this.props.Sender, this.GetInput(), null, this.props.Recipient);
+		let text=String(this.GetInput()??'').trim();
+		let values=0<text.length?[text, ..._(this).m_inputs]:[..._(this).m_inputs];
+		if (0===values.length) {
+			return Promise.resolve();
+		}
+		let conversation=workspace.Conversation;
+		let inputs=values.map((value) => conversation.Post((this.props).Sender, value));
+		_(this).m_inputs=[];
+		_(this).ShowInputs();
+		return conversation.Receive((this.props).Recipient, inputs);
 	};
 
 	'@@override'
@@ -88,7 +116,9 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (target.dataset.control==='copy-message') {
 			let message=workspace.Conversation.GetMessages().find((entry) => entry.Id===target.dataset.messageId);
 			if (null!=message) {
-				return this.CopyText(message.Text);
+				if (String===(message.Content)?.constructor) {
+					return this.CopyText(message.Content);
+				}
 			}
 			return;
 		}
@@ -141,80 +171,18 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null==$this.m_root) {
 			return;
 		}
-		new HtmlNode($this.m_root.querySelector('[data-control="send"]')).SetText(text('send'));
-		let stop=$this.m_root.querySelector('[data-control="stop"]');
-		if (null!=stop) {
-			stop.hidden=!workspace.Conversation.IsConsulting(this.props.Recipient); stop.textContent=text('stop');
-		}
+		$this.UpdateControls(workspace, text);
 		let messages=workspace.Conversation.GetMessages();
 		let pending=workspace.Conversation.GetParticipants().filter((participant) => workspace.Conversation.IsConsulting(participant));
 		let list=this.Node('message-list');
 		if (null==list) {
 			$this.m_lastNode=null; return;
 		}
-		if (false===((messages!==$this.m_lastMessages)||(pending.length!==($this.m_lastConsulting?.length??-1))
-			||(false===pending.every((participant, index) => participant===$this.m_lastConsulting[index]))
-			||(list!==$this.m_lastNode)||(locale!==$this.m_lastLocale))) {
+		if (false===$this.NeedsRender(messages, pending, list, locale)) {
 			return;
 		}
-		let items=messages.map((message) => {
-			let item=document.createElement('div');
-			item.className=`ca-message${message.Sender===this.props.Sender?' ca-source':''}`;
-			let header=document.createElement('div');
-			header.className='ca-message-header';
-			let time=document.createElement('small');
-			time.textContent=`${message.Sender.Name} · ${message.Timestamp?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
-			header.appendChild(time);
-			let copy=document.createElement('button');
-			copy.type='button';
-			copy.className='ca-message-copy';
-			copy.dataset.control='copy-message';
-			copy.dataset.messageId=message.Id;
-			copy.textContent=text('copy');
-			header.appendChild(copy);
-			item.appendChild(header);
-			let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?this.GetUrl(message.Attachment):null;
-			if (source!==null) {
-				let preview=document.createElement(message.Attachment instanceof Media.Video?'video':'img');
-				if (message.Attachment instanceof Media.Video) {
-					preview.controls=true;
-					preview.playsInline=true;
-					preview.preload='metadata';
-				}
-				preview.src=source;
-				if (message.Attachment instanceof Media.Image) {
-					preview.alt='Media result';
-				}
-				preview.addEventListener(message.Attachment instanceof Media.Video?'loadedmetadata':'load', () => {
-					let area=list.closest('.ca-messages');
-					if (null!=area) {
-						area.scrollTop=area.scrollHeight;
-					}
-				});
-				item.appendChild(preview);
-			}
-			let body=document.createElement('div');
-			body.className='ca-message-text';
-			body.textContent=message.Text;
-			item.appendChild(body);
-			return item;
-		});
-		for (let participant of pending) {
-			let thinking=document.createElement('div');
-			thinking.className=`ca-thinking${participant===this.props.Sender?' ca-source':''}`;
-			thinking.setAttribute('role', 'status');
-			thinking.setAttribute('aria-live', 'polite');
-			thinking.textContent=`${participant.Name} · ${text('thinking')}`;
-			items.push(thinking);
-		}
-		list.replaceChildren(...items);
-		let used=new Set(messages.map((message) => message.Attachment));
-		for (let [media, url] of $this.m_urls) {
-			if (false===used.has(media)) {
-				URL.revokeObjectURL(url);
-				$this.m_urls.delete(media);
-			}
-		}
+		$this.RenderMessages(list, messages, pending, text);
+		$this.CleanupUrls(messages);
 		$this.m_lastMessages=messages;
 		$this.m_lastNode=list;
 		$this.m_lastConsulting=pending;
@@ -225,9 +193,106 @@ var Dialogue=Function.extend(ViewBase, function () {
 		}
 	};
 
+	_['protected'].UpdateControls=function (workspace, text) {
+		let root=_(this).m_root;
+		new HtmlNode(root.querySelector('[data-control="send"]')).SetText(text('send'));
+		_(this).ShowInputs();
+		let stop=root.querySelector('[data-control="stop"]');
+		if (null!=stop) {
+			stop.hidden=!workspace.Conversation.IsConsulting(this.props.Recipient);
+			stop.textContent=text('stop');
+		}
+	};
+
+	_['protected'].NeedsRender=function (messages, pending, list, locale) {
+		let $this=_(this);
+		return (messages!==$this.m_lastMessages)||(pending.length!==($this.m_lastConsulting?.length??-1))
+			||(false===pending.every((participant, index) => participant===$this.m_lastConsulting[index]))
+			||(list!==$this.m_lastNode)||(locale!==$this.m_lastLocale);
+	};
+
+	_['protected'].RenderMessages=function (list, messages, pending, text) {
+		let items=messages.map((message) => _(this).RenderMessage(message, text, list));
+		for (let participant of pending) {
+			let thinking=document.createElement('div');
+			thinking.className=`ca-thinking${participant===this.props.Sender?' ca-source':''}`;
+			thinking.setAttribute('role', 'status');
+			thinking.setAttribute('aria-live', 'polite');
+			thinking.textContent=`${participant.Name} · ${text('thinking')}`;
+			items.push(thinking);
+		}
+		list.replaceChildren(...items);
+	};
+
+	_['protected'].RenderMessage=function (message, text, list) {
+		let item=document.createElement('div');
+		item.className=`ca-message${message.Sender===this.props.Sender?' ca-source':''}`;
+		let header=document.createElement('div');
+		header.className='ca-message-header';
+		let time=document.createElement('small');
+		time.textContent=`${message.Sender.Name} · ${message.Timestamp?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
+		header.appendChild(time);
+		let copy=document.createElement('button');
+		copy.type='button';
+		copy.className='ca-message-copy';
+		copy.dataset.control='copy-message';
+		copy.dataset.messageId=message.Id;
+		copy.textContent=text('copy');
+		copy.hidden=String!==(message.Content)?.constructor;
+		header.appendChild(copy);
+		item.appendChild(header);
+		let preview=_(this).RenderPreview(message.Content, list);
+		if (null!=preview) {
+			item.appendChild(preview);
+		}
+		let body=document.createElement('div');
+		body.className='ca-message-text';
+		body.textContent=String===(message.Content)?.constructor?message.Content:(message.Content)?.Title??((message.Content)?.constructor)?.name??'';
+		item.appendChild(body);
+		return item;
+	};
+
+	_['protected'].RenderPreview=function (content, list) {
+		if (false===((content instanceof Media.Image)||(content instanceof Media.Video))) {
+			return null;
+		}
+		let source=this.GetUrl(content);
+		if (null===source) {
+			return null;
+		}
+		let preview=document.createElement(content instanceof Media.Video?'video':'img');
+		if (content instanceof Media.Video) {
+			preview.controls=true;
+			preview.playsInline=true;
+			preview.preload='metadata';
+		}
+		preview.src=source;
+		if (content instanceof Media.Image) {
+			preview.alt='Media result';
+		}
+		preview.addEventListener(content instanceof Media.Video?'loadedmetadata':'load', () => {
+			let area=list.closest('.ca-messages');
+			if (null!=area) {
+				area.scrollTop=area.scrollHeight;
+			}
+		});
+		return preview;
+	};
+
+	_['protected'].CleanupUrls=function (messages) {
+		let used=new Set(messages.map((message) => message.Content));
+		for (let [media, url] of _(this).m_urls) {
+			if (false===used.has(media)) {
+				URL.revokeObjectURL(url);
+				_(this).m_urls.delete(media);
+			}
+		}
+	};
+
 	_['protected'].m_lastMessages=null;
 	_['protected'].m_lastNode=null;
 	_['protected'].m_lastConsulting=null;
 	_['protected'].m_lastLocale=null;
 	_['protected'].m_urls=null;
+	_['protected'].m_inputs=null;
 });
