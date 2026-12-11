@@ -42,7 +42,7 @@ var Editor=Function.extend(ViewBase, function () {
    <div class="ca-view"><img data-role="image" alt="Target image" hidden><video data-role="video" controls playsinline preload="metadata" hidden></video><div class="ca-empty" data-role="empty"><span data-i18n="empty">No media selected. Load an image or describe an idea in chat.</span><p><button class="ca-primary" data-control="select" data-i18n="media">＋ Media</button></p></div><div class="ca-busy" data-role="generating" data-i18n="generating">Generating image…</div></div>
    <div class="ca-history"><div class="ca-toolbar"><strong><span data-i18n="history">Media versions</span> (<span data-role="history-count">0</span>)</strong><div class="ca-buttons"><button data-control="select" data-i18n="media">＋ Media</button></div></div><div class="ca-thumbs" data-role="history"></div></div>
    <div class="ca-toolbar"><span class="ca-status" data-i18n="ratio">Output ratio</span><div class="ca-buttons" data-role="ratios"><button data-ratio="original" data-i18n="original">Original</button><button data-ratio="16:9">16:9</button><button data-ratio="9:16">9:16</button><button data-ratio="1:1">1:1</button><button data-ratio="4:3">4:3</button><button data-ratio="3:4">3:4</button></div></div>
-<div class="ca-pending" data-role="pending"><span data-role="pending-count"></span><div data-role="pending-list"></div><div class="ca-prompt" data-role="pending-prompt"></div><button data-control="copy-prompt" data-i18n="copyPrompt">Copy prompt</button><button class="ca-primary" data-control="generate" data-i18n="generate">Generate image from confirmed changes</button></div></section>
+<div class="ca-pending" data-role="pending"><span data-role="pending-count"></span><div data-role="pending-list"></div><div class="ca-prompt" data-role="pending-prompt"></div><button data-control="copy-prompt" data-i18n="copyPrompt">Copy prompt</button></div></section>
 `;
 	};
 
@@ -160,26 +160,6 @@ var Editor=Function.extend(ViewBase, function () {
 		return media;
 	};
 
-	_['public'].GenerateImage=async function (request) {
-		let $this=_(this);
-		if ((true===$this.m_generating)||(0===String(request.Prompt??'').trim().length)) {
-			return null;
-		}
-		$this.m_generating=true;
-		this.props.Workspace.Notify();
-		try {
-			let image=await _(this).CreateImageAsync(request, this.GetActiveMedia(), this.GetMediaHistory().length+1);
-			this.AddMedia(image);
-			let conversation=this.props.Workspace.Conversation;
-			conversation.ReportResult(this.props.Workspace.TargetParticipant, `Image generation completed: ${request.Prompt}`, image);
-			return image;
-		}
-		finally {
-			$this.m_generating=false;
-			this.props.Workspace.Notify();
-		}
-	};
-
 	_['public'].DownloadMedia=async function () {
 		let selected=this.GetActiveMedia();
 		if (false===(selected instanceof Media)) {
@@ -264,37 +244,6 @@ var Editor=Function.extend(ViewBase, function () {
 		return new Dimensions(source.naturalWidth, source.naturalHeight);
 	};
 
-	_['protected'].GetAspectRatio=function (dimensions) {
-		let a=dimensions.Width;
-		let b=dimensions.Height;
-		for (; 0!==b; ) {
-			[a, b]=[b, a%b];
-		}
-		return `${dimensions.Width/a}:${dimensions.Height/a}`;
-	};
-
-	_['protected'].CreateImageAsync=async function (request, selected, version) {
-		let image=true===request.UseCurrentImage?selected:null;
-		let mediaId=image?.MediaId;
-		let ratio=request.AspectRatio;
-		if ((null==ratio)||('original'===ratio)) {
-			ratio=null!=image?_(this).GetAspectRatio(await _(this).GetDimensionsAsync(image)):undefined;
-		}
-		if ((null!=image)&&(0===(mediaId?.length??0))) {
-			let upload=await Flow.upload({base64:await image.ToBase64(), mimeType:image.MimeType, name:image.Title});
-			mediaId=upload.mediaId;
-		}
-		let result=await Flow.generate.image({prompt:request.Prompt
-			, referenceImageMediaIds:null!=mediaId?[mediaId]:undefined
-			, aspectRatio:ratio, modelDisplayName:'🍌 Nano Banana 2.1'});
-		result=await _(this).GetContentAsync(result);
-		let dimensions=await _(this).GetDimensionsAsync(result);
-		return new Media.Image({id:`ver_${Date.now()}`, base64:result.base64
-			, mimeType:result.mimeType, mediaId:result.mediaId
-			, width:dimensions.Width, height:dimensions.Height
-			, title:null!=version?`Modified version #${version}`:'Generated image'});
-	};
-
 	_['protected'].CompleteInvocationAsync=async function (value, input, methodName) {
 		let member=null!=value?.artifact?'artifact':null!=value?.image?'image':null;
 		let output=null!=member?value[member]:value;
@@ -349,7 +298,6 @@ var Editor=Function.extend(ViewBase, function () {
 		let controls=Object.assign(Object.create(null), {
 			select: () => this.SelectMedia()
 			, download: () => this.DownloadMedia()
-			, generate: () => this.GenerateImage(new ImageGenerationRequest(this.GetPrompt(), this.GetRatio(), this.GetActiveMedia() instanceof Media.Image))
 			, 'copy-prompt': () => navigator.clipboard.writeText(this.GetPrompt())
 		});
 		await controls[target.dataset.control]?.();
