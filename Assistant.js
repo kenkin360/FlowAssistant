@@ -10,24 +10,14 @@ var Assistant=Function.extend(Participant, function () {
 		$this.m_attachment=attachment;
 	}
 
-	_['public'].Process=function (inputs, messages, turn, post) {
-		return this.Consult({Kind:'conversation', Inputs:inputs, Messages:messages}, turn
-			, (response, result) => _(this).PostResponse(post, response, result));
+	_['public'].Process=function (message, messages, turn, post) {
+		return this.Consult({Kind:'conversation', Message:message, Messages:messages}, turn
+			, (response, result) => post(response.Reply??'', _(this).m_attachment(result)));
 	};
 
 	_['public'].Notify=function (event, value, messages, turn, post) {
 		return this.Consult({Kind:'notification', Messages:messages, Event:event, Value:value}, turn
-			, (response, result) => _(this).PostResponse(post, response, result??value));
-	};
-
-	_['protected'].PostResponse=function (post, response, result) {
-		if (0<(response?.Reply?.length??0)) {
-			post(response.Reply);
-		}
-		let media=_(this).m_attachment(result);
-		if (null!=media) {
-			post(media);
-		}
+			, (response, result) => post(response.Reply??'', _(this).m_attachment(result??value)));
 	};
 
 	Assistant.RequestResponse=async function (prompt, options, signal) {
@@ -84,33 +74,21 @@ var Assistant=Function.extend(Participant, function () {
 			if (true===turn?.signal.aborted) {
 				return null;
 			}
-			lastResult=await $this.ExecuteResponseAsync(response, lastResult, completed);
+			try {
+				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
+				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
+			}
+			catch (error) {
+				ThrowHelper.Report(error, 'Method failed:');
+				lastResult=null;
+				completed.push({MethodName:response.MethodName, Result:error?.message??String(error), Failed:true});
+			}
 		}
 		return null;
 	};
 
-	_['protected'].ExecuteResponseAsync=async function (response, lastResult, completed) {
-		try {
-			let result=await _(this).m_execute(response.MethodName, response.Arguments, lastResult);
-			completed.push({MethodName:response.MethodName, Result:_(this).GetResultText(result), Failed:false});
-			return result;
-		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Method failed:');
-			completed.push({MethodName:response.MethodName, Result:error?.message??String(error), Failed:true});
-			return null;
-		}
-	};
-
 	_['protected'].GetResultText=function (value) {
 		return JSON.stringify(value)??String(value);
-	};
-
-	_['protected'].GetContentText=function (content) {
-		if (String===content?.constructor) {
-			return content;
-		}
-		return content instanceof Media?JSON.stringify(content):content?.constructor?.name??'';
 	};
 
 	_['public'].GetInstruction=function () {
@@ -127,34 +105,40 @@ var Assistant=Function.extend(Participant, function () {
 	};
 
 	_['protected'].GetConversationRequest=async function (data) {
-		let prior=data.Messages.filter((entry) => false===data.Inputs.includes(entry));
-		let history=prior.map((entry) => `${entry.Sender.Name}: ${_(this).GetContentText(entry.Content)}`).join('\n\n');
-		let media=(data.Inputs).map((entry) => entry.Content).find((content) => content instanceof Media)??_(this).m_getMedia();
+		let prior=data.Messages.filter((entry) => entry!==data.Message);
+		let history=prior.map((entry) => {
+			let attachment=null!=entry.Attachment?`
+附件：${JSON.stringify(entry.Attachment)}
+`:'';
+			return `${entry.Sender.Name}: ${entry.Text}${attachment}`;
+		}).join('\n\n');
+		let attachment=null!=data.Message.Attachment?`
+本輪附件：${JSON.stringify(data.Message.Attachment)}
+`:'';
 		let prompt=`
 先前對話：
 ${history}
 本輪要求：
-${data.Inputs.map((entry) => _(this).GetContentText(entry.Content)).join('\n')}
+${data.Message.Text}
+${attachment}
 `;
 		let options={systemInstruction:this.GetInstruction()};
-		await _(this).AddMediaInputAsync(options, media);
+		let media=data.Message.Attachment instanceof Media?data.Message.Attachment:_(this).m_getMedia();
+		if (media instanceof Media) {
+			if (null!=media.Data) {
+				if (media instanceof Media.Image) {
+					options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+				else if (media instanceof Media.Video) {
+					options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
+				}
+			}
+		}
 		return new Assistant.Request(prompt, options);
 	};
 
-	_['protected'].AddMediaInputAsync=async function (options, media) {
-		if (null==media?.Data) {
-			return;
-		}
-		if (media instanceof Media.Image) {
-			options.images=[new MediaInput(await media.ToBase64(), media.MimeType)];
-		}
-		else if (media instanceof Media.Video) {
-			options.videos=[new MediaInput(await media.ToBase64(), media.MimeType)];
-		}
-	};
-
 	_['protected'].GetNotificationRequest=function (data) {
-		let recent=data.Messages.map((entry) => `${entry.Sender.Name}: ${_(this).GetContentText(entry.Content)}`).join('\n');
+		let recent=data.Messages.map((entry) => `${entry.Sender.Name}: ${entry.Text}`).join('\n');
 		return new Assistant.Request(`
 最近對話：
 ${recent}
