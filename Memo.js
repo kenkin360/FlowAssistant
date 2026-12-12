@@ -1,8 +1,8 @@
-var CognitiveMemo=Function.extend(Object, function () {
-	var _=this(CognitiveMemo);
-	CognitiveMemo=_[CognitiveMemo];
+var Memo=Function.extend(Object, function () {
+	var _=this(Memo);
+	Memo=_[Memo];
 
-	function CognitiveMemo(initialDirective) {
+	function Memo(initialDirective) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_selfDirective=initialDirective??'';

@@ -18,6 +18,8 @@ var Media=Function.extend(Object, function () {
 				bytes[i]=binary.charCodeAt(i);
 			}
 			this.Data=new Blob([bytes], {type: this.MimeType});
+			_(this).m_source=this.Data;
+			_(this).m_string=Promise.resolve(value.base64);
 		}
 		else {
 			this.Data=null;
@@ -37,14 +39,29 @@ var Media=Function.extend(Object, function () {
 		return new Media(value);
 	};
 
-	_['public'].ToBase64=async function () {
-		let bytes=new Uint8Array(await this.Data.arrayBuffer());
-		let parts=[];
-		for (let i=0; i<bytes.length; i+=32768) {
-			parts.push(String.fromCharCode(...bytes.subarray(i, i+32768)));
+	_['public'].toString=function () {
+		let $this=_(this);
+		if (this.Data!==$this.m_source) {
+			let data=this.Data;
+			$this.m_string=data.arrayBuffer().then((buffer) => {
+				let bytes=new Uint8Array(buffer);
+				let parts=[];
+				for (let i=0; i<bytes.length; i+=32768) {
+					parts.push(String.fromCharCode(...bytes.subarray(i, i+32768)));
+				}
+				return btoa(parts.join(''));
+			}, (error) => {
+				if (data===$this.m_source) {
+					$this.m_source=undefined;
+				}
+				throw error;
+			});
+			$this.m_source=data;
 		}
-		return btoa(parts.join(''));
+		return $this.m_string;
 	};
+
+	_['public'].ToBase64=_['public'].toString;
 
 	_['public'].toJSON=function () {
 		return {id: this.Id, mimeType: this.MimeType, title: this.Title, mediaId: this.MediaId};
@@ -55,6 +72,8 @@ var Media=Function.extend(Object, function () {
 	_['public'].Data=null;
 	_['public'].Title=null;
 	_['public'].MediaId=null;
+	_['protected'].m_source=undefined;
+	_['protected'].m_string=null;
 
 	var Image=Function.extend(Media, function () {
 		var _=this(Image);
