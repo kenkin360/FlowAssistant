@@ -30,7 +30,7 @@ var Diagnostics=Function.extend(React.Component, function () {
 				this.forceUpdate();
 			}
 		});
-		if (true===Diagnostics.Capture.HasUncaught()) {
+		if (true===(Diagnostics.Capture).HasUncaught) {
 			this.Open();
 		}
 	};
@@ -151,34 +151,24 @@ var Diagnostics=Function.extend(React.Component, function () {
 			let $this=_(this);
 			$this.m_entries=[];
 			$this.m_listeners=new Set();
-			$this.m_originals=new Map();
-			$this.m_hasUncaught=false;
-		}
-
-		_['public'].Install=function () {
-			let $this=_(this);
-			if (0<$this.m_originals.size) {
-				return;
-			}
 			for (let level of ['log', 'info', 'warn', 'error', 'debug']) {
 				let original=console[level];
-				$this.m_originals.set(level, original);
 				console[level]=(...args) => {
 					this.Record(level, args);
 					return original.apply(console, args);
 				};
 			}
-			globalThis.addEventListener('error', (event) => {
-				this.Uncaught('Uncaught error:', event.error??event.message);
-			});
-			globalThis.addEventListener('unhandledrejection', (event) => {
-				this.Uncaught('Unhandled rejection:', event.reason);
-			});
-		};
+		}
 
-		_['public'].Uncaught=function (message, error) {
-			_(this).m_hasUncaught=true;
-			this.Record('error', [message, error], true);
+		_['public'].Install=function (target=globalThis) {
+			for (let type of ['error', 'unhandledrejection']) {
+				target.addEventListener(type, (event) => {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					this.HasUncaught=true;
+					this.Record('error', [event.type, event.reason??event.error??event.message], true);
+				});
+			}
 		};
 
 		_['public'].Record=function (level, args, uncaught) {
@@ -258,19 +248,15 @@ var Diagnostics=Function.extend(React.Component, function () {
 			return _(this).m_entries;
 		};
 
-		_['public'].HasUncaught=function () {
-			return _(this).m_hasUncaught;
-		};
-
 		_['public'].Subscribe=function (listener) {
 			_(this).m_listeners.add(listener);
 			return () => _(this).m_listeners.delete(listener);
 		};
 
+		_['public'].HasUncaught=false;
+
 		_['protected'].m_entries=null;
 		_['protected'].m_listeners=null;
-		_['protected'].m_originals=null;
-		_['protected'].m_hasUncaught=false;
 
 	});
 
