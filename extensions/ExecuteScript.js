@@ -10,12 +10,7 @@ var ExecuteScript=Function.extend(Object, function () {
 		let $this=_(this);
 		$this.m_this=$that;
 		$this.m_frame=frame;
-		frame.contentWindow.addEventListener('error', (event) => {
-			Diagnostics.Capture.Uncaught('ExecuteScript uncaught error:', event.error??event.message);
-		});
-		frame.contentWindow.addEventListener('unhandledrejection', (event) => {
-			Diagnostics.Capture.Uncaught('ExecuteScript unhandled rejection:', event.reason);
-		});
+		(Diagnostics.Capture).Install(frame.contentWindow);
 	}
 
 	_['public'].Run=function (args) {
