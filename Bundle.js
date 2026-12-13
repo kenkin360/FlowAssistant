@@ -1,0 +1,66 @@
+var Bundle=Function.extend(Function, function () {
+	var _=this(Bundle);
+	Bundle=_[Bundle];
+
+	function Bundle() {
+		_['base'].apply(this, arguments);
+	}
+
+	Bundle.HandleGlobalQuirks=async function(name){
+		if(globalThis[name] instanceof Promise){
+			globalThis[name]=await globalThis[name];
+		}
+	};
+
+	Bundle.LoadAsync=async function (modules, onProgress) {
+		let loaded={};
+		let total=Bundle.Config.length+2;
+		let completed=2;
+		for (let i=Bundle.Config.length; i-->0; ) {
+			let [key, url]=Bundle.Config[i];
+			let progress={Key: key, File: url.split(/[?#]/)[0].split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
+			onProgress?.(progress);
+			try {
+				await modules.InstallAsync({name:key, source:url});
+				let value=modules.Get(key);
+				loaded[key]=value;
+				await Bundle.HandleGlobalQuirks(key);
+				completed++;
+				onProgress?.({...progress, Completed: completed, Value: value});
+			}
+			catch (error) {
+				onProgress?.({...progress, Error: error});
+				if (typeof ThrowHelper==='undefined') {
+					throw error;
+				}
+				ThrowHelper.Throw(error);
+			}
+		}
+		return loaded;
+	};
+
+	Bundle.SourceUrl=function (path) {
+		return `https://esm.sh/gh/kenkin360/FlowAssistant/${path}?raw`;
+	};
+
+	Bundle.Config=[
+		['Workspace', Bundle.SourceUrl('views/Workspace.js')]
+		, ['ViewBase', Bundle.SourceUrl('views/ViewBase.js')]
+		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
+		, ['Conversation', Bundle.SourceUrl('Conversation.js')]
+		, ['HtmlNode', 'https://esm.sh/gh/kenkin360/FlowerX/HtmlNode.js?raw']
+		, ['Modal', 'https://esm.sh/gh/kenkin360/FlowerX/Modal.js?raw']
+		, ['ImageService', Bundle.SourceUrl('ImageService.js')]
+		, ['VideoService', Bundle.SourceUrl('VideoService.js')]
+		, ['Message', Bundle.SourceUrl('models/Message.js')]
+		, ['Media', Bundle.SourceUrl('models/Media.js')]
+		, ['ImageGenerationRequest', Bundle.SourceUrl('models/ImageGenerationRequest.js')]
+		, ['Assistant', Bundle.SourceUrl('Assistant.js')]
+		, ['Participant', Bundle.SourceUrl('Participant.js')]
+		, ['Dimensions', Bundle.SourceUrl('models/Dimensions.js')]
+		, ['cv', 'https://esm.sh/gh/TechStark/opencv-js/dist/opencv.js?raw']
+		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
+		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
+		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
+	];
+});
