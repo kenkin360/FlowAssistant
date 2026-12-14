@@ -8,7 +8,6 @@ var Workspace=Function.extend(ViewBase, function () {
 		$this.m_modals=new Map();
 		$this.m_listeners=new Set();
 		$this.m_urls=new Map();
-		$this.m_generating=false;
 		this.MediaWorkspace=new MediaWorkspace(() => this.Notify());
 		this.Conversation=new Conversation();
 		this.ImageService=new ImageService(async (image) => {
@@ -82,10 +81,6 @@ var Workspace=Function.extend(ViewBase, function () {
 		return $this.m_urls.get(media);
 	};
 
-	_['public'].IsGenerating=function () {
-		return _(this).m_generating;
-	};
-
 	_['public'].SelectImage=async function () {
 		let image=await this.ImageService.Select();
 		if (null!=image) {
@@ -102,25 +97,6 @@ var Workspace=Function.extend(ViewBase, function () {
 			this.Conversation.ReportResult(_(this).m_assistant, 'Camera image captured', image);
 		}
 		return image;
-	};
-
-	_['public'].GenerateImage=async function (request) {
-		let $this=_(this);
-		if ((true===$this.m_generating)||(0===String(request.Prompt??'').trim().length)) {
-			return null;
-		}
-		$this.m_generating=true;
-		this.Notify();
-		try {
-			let image=await this.ImageService.Generate(request, this.MediaWorkspace.GetActiveMedia(), this.MediaWorkspace.History.length+1);
-			this.MediaWorkspace.Add(image);
-			this.Conversation.ReportResult($this.m_assistant, `Image generation completed: ${request.Prompt}`, image);
-			return image;
-		}
-		finally {
-			$this.m_generating=false;
-			this.Notify();
-		}
 	};
 
 	_['public'].DownloadMedia=async function () {
@@ -375,7 +351,6 @@ var Workspace=Function.extend(ViewBase, function () {
 	_['protected'].m_listeners=null;
 	_['protected'].m_urls=null;
 	_['protected'].m_assistant=null;
-	_['protected'].m_generating=false;
 
 	var MediaWorkspace=Function.extend(Object, function () {
 		var _=this(MediaWorkspace);
