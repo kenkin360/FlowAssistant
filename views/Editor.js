@@ -2,8 +2,9 @@ var Editor=Function.extend(ViewBase, function () {
 	var _=this(Editor);
 	Editor=_[Editor];
 
-	function Editor() {
+	function Editor(workspace) {
 		_['base'].apply(this, arguments);
+		this.Artwork=new Artwork();
 		_(this).m_lastHistory=null;
 		_(this).m_lastHistoryNode=null;
 	}
@@ -12,6 +13,14 @@ var Editor=Function.extend(ViewBase, function () {
 	Editor.TitleKey='editor';
 	Editor.MinimumWidth=320;
 	Editor.Weight=0.58;
+
+	'@@override'
+	_['public'].Subscribe=function () {
+		_(this).m_unsubscribe=this.Artwork.Subscribe(() => {
+			this.Workspace.ReleaseUrls();
+			this.Update(this.Workspace, (key) => this.Workspace.Text(key));
+		});
+	};
 
 	'@@override'
 	_['public'].GetLayout=function () {
@@ -52,9 +61,9 @@ var Editor=Function.extend(ViewBase, function () {
 			return;
 		}
 		let controls=Object.assign(Object.create(null), {
-			select: () => workspace.SelectImage()
-			, camera: () => workspace.CaptureImage()
-			, download: () => workspace.DownloadMedia()
+			select: () => workspace.SelectImage(this)
+			, camera: () => workspace.CaptureImage(this)
+			, download: () => workspace.DownloadMedia(this)
 		});
 		await controls[target.dataset.control]?.();
 	};
@@ -69,7 +78,7 @@ var Editor=Function.extend(ViewBase, function () {
 		let video=node('video');
 		let image=picture.GetElement();
 		let movie=video.GetElement();
-		let selected=workspace.MediaWorkspace.GetActiveMedia();
+		let selected=this.Artwork.GetActiveMedia();
 		let showImage=selected instanceof Media.Image?null!=selected.Data:false;
 		let showVideo=selected instanceof Media.Video?null!=selected.Data:false;
 		if (true===showImage?null!=image:false) {
@@ -109,14 +118,14 @@ var Editor=Function.extend(ViewBase, function () {
 		node('image-ratio').SetText(dimensions);
 		let history=this.Node('history');
 		let $this=_(this);
-		if (null!=history?((workspace.MediaWorkspace.History!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
-			history.replaceChildren(...workspace.MediaWorkspace.History.map((media) => {
+		if (null!=history?((this.Artwork.History!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
+			history.replaceChildren(...this.Artwork.History.map((media) => {
 				let button=document.createElement('button');
 				button.dataset.version=media.Id;
 				button.title=media.Title??'Media';
 				button.onclick=() => {
 					try {
-						workspace.MediaWorkspace.SelectVersion(media.Id);
+						this.Artwork.SelectVersion(media.Id);
 					}
 					catch (error) {
 						ThrowHelper.Report(error, 'Media selection failed:');
@@ -146,7 +155,7 @@ var Editor=Function.extend(ViewBase, function () {
 				}
 				return button;
 			}));
-			$this.m_lastHistory=workspace.MediaWorkspace.History;
+			$this.m_lastHistory=this.Artwork.History;
 			$this.m_lastHistoryNode=history;
 		}
 		if (null!=history) {
@@ -154,8 +163,10 @@ var Editor=Function.extend(ViewBase, function () {
 				button.classList.toggle('ca-selected', button.dataset.version===selected?.Id);
 			}
 		}
-		node('history-count').SetText(workspace.MediaWorkspace.History.length);
+		node('history-count').SetText(this.Artwork.History.length);
 	};
+
+	_['public'].Artwork=null;
 
 	_['protected'].m_lastHistory=null;
 	_['protected'].m_lastHistoryNode=null;

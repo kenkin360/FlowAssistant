@@ -11,10 +11,9 @@ var App=Function.extend(React.Component, function () {
 	function App(props) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
-		$this.m_renderer=null;
+		$this.m_workspace=null;
 		$this.m_modules=null;
 		$this.m_diagnostics=null;
-		$this.m_diagnosticsReady=false;
 		$this.m_error=null;
 		$this.m_loading=false;
 		$this.m_progress={File:'Modules.js', Completed:0, Total:0};
@@ -40,7 +39,8 @@ var App=Function.extend(React.Component, function () {
 	_['public'].componentDidCatch=function (error) {
 		let $this=_(this);
 		$this.m_loading=false;
-		$this.m_renderer=null;
+		$this.m_workspace?.Dispose();
+		$this.m_workspace=null;
 		$this.m_error=error;
 		if (typeof ThrowHelper!=='undefined') {
 			ThrowHelper.Report(error);
@@ -62,7 +62,8 @@ var App=Function.extend(React.Component, function () {
 		}
 		let fail=(error) => {
 			$this.m_loading=false;
-			$this.m_renderer=null;
+			$this.m_workspace?.Dispose();
+			$this.m_workspace=null;
 			$this.m_error=error;
 			if (typeof ThrowHelper!=='undefined') {
 				ThrowHelper.Report(error);
@@ -92,8 +93,13 @@ var App=Function.extend(React.Component, function () {
 				component.forceUpdate();
 				let loaded=await bundle.LoadAsync($this.m_modules, (progress) => {
 					$this.m_progress=progress;
-					if ((progress.Key==='Modal')&&(null!=progress.Value)) {
-						$this.m_diagnosticsReady=true;
+					if (progress.Key==='Modal') {
+						if (null!=progress.Value) {
+							if (null===$this.m_diagnostics) {
+								$this.m_diagnostics=new Diagnostics();
+								$this.m_diagnostics.Mount(document.body);
+							}
+						}
 					}
 					component.forceUpdate();
 				});
@@ -120,7 +126,8 @@ var App=Function.extend(React.Component, function () {
 				}
 				await loaded.Workspace.Load($this.m_modules);
 				$this.m_loading=false;
-				$this.m_renderer=loaded.Workspace;
+				$this.m_workspace=new loaded.Workspace($this.m_modules, $this.m_diagnostics);
+				$this.m_workspace.Mount(document.body);
 				component.forceUpdate();
 			}).catch((error) => fail(error));
 		}
@@ -132,8 +139,8 @@ var App=Function.extend(React.Component, function () {
 	_['public'].render=function () {
 		let $this=_(this);
 		let content;
-		if (null!=$this.m_renderer) {
-			content=React.createElement($this.m_renderer, {...this.props, Diagnostics:$this.m_diagnostics, Modules:$this.m_modules});
+		if (null!=$this.m_workspace) {
+			return null;
 		}
 		else {
 			let progress=$this.m_progress;
@@ -147,15 +154,17 @@ var App=Function.extend(React.Component, function () {
 					, React.createElement('div', {style: {fontSize: 11, marginTop: 6, textAlign: 'right'}}, `${progress.Completed} / ${progress.Total}`)
 					, null!=$this.m_error?React.createElement('button', {type: 'button', onClick: $this.m_reload, style: {marginTop: 12, padding: '7px 14px'}}, 'Reload'):null));
 		}
-		return React.createElement(React.Fragment, null, content, true===$this.m_diagnosticsReady?
-			React.createElement('div', {className:'ca-app ca-diagnostics-host', style:{position:'fixed', inset:0, width:'100%', height:'100%', background:'transparent', pointerEvents:'none', zIndex:200}}
-				, React.createElement(Diagnostics, {ref:(renderer) => $this.m_diagnostics=renderer})):null);
+		return content;
 	};
 
-	_['protected'].m_renderer=null;
+	_['public'].componentWillUnmount=function () {
+		_(this).m_workspace?.Dispose();
+		_(this).m_diagnostics?.Dispose();
+	};
+
+	_['protected'].m_workspace=null;
 	_['protected'].m_modules=null;
 	_['protected'].m_diagnostics=null;
-	_['protected'].m_diagnosticsReady=false;
 	_['protected'].m_error=null;
 	_['protected'].m_loading=false;
 	_['protected'].m_progress=null;

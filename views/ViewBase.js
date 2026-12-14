@@ -1,13 +1,15 @@
-var ViewBase=Function.extend(React.Component, function () {
+var ViewBase=Function.extend(Object, function () {
 	var _=this(ViewBase);
 	ViewBase=_[ViewBase];
 
-	function ViewBase(props) {
+	function ViewBase(workspace) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_root=null;
 		$this.m_unsubscribe=null;
-		$this.m_layout=null;
+		this.Workspace=workspace;
+		this.Id=crypto.randomUUID();
+		this.Modal=null;
 	}
 
 	_['public'].GetLayout=function () {
@@ -51,61 +53,50 @@ var ViewBase=Function.extend(React.Component, function () {
 	_['public'].Dispose=function () {
 	};
 
-	_['public'].componentDidMount=function () {
-		let $this=_(this);
-		if (null!=$this.m_root) {
-			$this.m_root.onclick=(event) => {
-				try {
-					Promise.resolve(this.HandleClick(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
-				}
-				catch (error) {
-					ThrowHelper.Report(error, 'UI event failed:');
-				}
-			};
-			$this.m_root.onkeydown=(event) => {
-				try {
-					Promise.resolve(this.HandleKeyDown(event, this.props.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
-				}
-				catch (error) {
-					ThrowHelper.Report(error, 'UI event failed:');
-				}
-			};
-		}
-		if (undefined!==this.props.Workspace) {
-			$this.m_unsubscribe=this.props.Workspace.Subscribe(() => this.Update(this.props.Workspace, this.props.Text, this.props.Locale));
-			this.Update(this.props.Workspace, this.props.Text, this.props.Locale);
-		}
+	_['public'].Subscribe=function () {
 	};
 
-	_['public'].componentDidUpdate=function () {
-		if (undefined!==this.props.Workspace) {
-			this.Update(this.props.Workspace, this.props.Text, this.props.Locale);
-		}
+	_['public'].Mount=function (parent) {
+		let $this=_(this);
+		let root=document.createElement('div');
+		root.className='ca-modal-content';
+		root.innerHTML=this.LocalizeLayout(this.GetLayout(), (key) => this.Workspace.Text(key));
+		parent.appendChild(root);
+		$this.m_root=root;
+		root.onclick=(event) => {
+			try {
+				Promise.resolve(this.HandleClick(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+			}
+			catch (error) {
+				ThrowHelper.Report(error, 'UI event failed:');
+			}
+		};
+		root.onkeydown=(event) => {
+			try {
+				Promise.resolve(this.HandleKeyDown(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+			}
+			catch (error) {
+				ThrowHelper.Report(error, 'UI event failed:');
+			}
+		};
+		this.Subscribe();
+		this.Update(this.Workspace, (key) => this.Workspace.Text(key), this.Workspace.GetLocale());
 	};
 
-	_['public'].componentWillUnmount=function () {
+	_['public'].Unmount=function () {
 		let $this=_(this);
-		if (null!=$this.m_root) {
-			$this.m_root.onclick=$this.m_root.onkeydown=null;
-		}
 		$this.Dispose();
 		$this.m_unsubscribe?.();
-	};
-
-	_['public'].render=function () {
-		let $this=_(this);
-		let layout=this.LocalizeLayout(this.GetLayout(), this.props.Text);
-		if ((null===$this.m_layout)||($this.m_layout.__html!==layout)) {
-			$this.m_layout={__html:layout};
+		if (null!=$this.m_root) {
+			$this.m_root.onclick=$this.m_root.onkeydown=null;
+			$this.m_root.remove();
+			$this.m_root=null;
 		}
-		return React.createElement('div', {
-			ref:(element) => _(this).m_root=element
-			, className:'ca-modal-content'
-			, dangerouslySetInnerHTML:$this.m_layout
-		});
 	};
 
+	_['public'].Workspace=null;
+	_['public'].Id=null;
+	_['public'].Modal=null;
 	_['protected'].m_root=null;
 	_['protected'].m_unsubscribe=null;
-	_['protected'].m_layout=null;
 });
