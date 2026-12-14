@@ -2,7 +2,7 @@ var Workspace=Function.extend(Object, function () {
 	var _=this(Workspace);
 	Workspace=_[Workspace];
 
-	function Workspace(modules, diagnostics) {
+	function Workspace(modules, diagnostics, createArtwork, createConversation) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_root=null;
@@ -12,38 +12,12 @@ var Workspace=Function.extend(Object, function () {
 		$this.m_focused=null;
 		$this.m_target=null;
 		$this.m_nextZIndex=50;
-		$this.m_started=false;
+		$this.m_createArtwork=createArtwork;
+		$this.m_createConversation=createConversation;
 		this.Modules=modules;
-		this.ImageService=new ImageService(async (image) => {
-			let source=new Image();
-			source.src='data:'+image.mimeType+';base64,'+image.base64;
-			await source.decode();
-			if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
-				ThrowHelper.Throw('Unable to read image dimensions.');
-			}
-			return new Dimensions(source.naturalWidth, source.naturalHeight);
-		});
-		this.VideoService=new VideoService();
-		this.Modules.Register('Workspace', this);
-		this.Modules.Register('ImageService', this.ImageService);
-		this.Modules.Register('VideoService', this.VideoService);
 	}
 
 	Workspace.Views=['Editor', 'Dialogue'];
-	Workspace.Loaded=[];
-
-	Workspace.Load=async function (modules) {
-		Workspace.Loaded=[];
-		for (let name of Workspace.Views) {
-			try {
-				await modules.InstallAsync({name:name, source:Bundle.SourceUrl('views/'+name+'.js')});
-				Workspace.Loaded.push(modules.Get(name));
-			}
-			catch (error) {
-				ThrowHelper.Report(error, 'UI module failed to load: '+name);
-			}
-		}
-	};
 
 	_['public'].Mount=function (host) {
 		let root=document.createElement('div');
@@ -64,27 +38,36 @@ var Workspace=Function.extend(Object, function () {
 		this.OpenView('Editor');
 		this.OpenView('Dialogue');
 		this.ArrangeModals();
-		this.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
 	};
 
-	_['public'].OpenView=function (name) {
-		let type=Workspace.Loaded.find((entry) => entry.Name===name);
-		if (undefined===type) {
+	_['public'].OpenView=function (name, content) {
+		if (false===Workspace.Views.includes(name)) {
 			return null;
 		}
-		let view=new type(this);
+		let type=this.Modules.Get(name);
+		if (undefined===content) {
+			content=name==='Editor'?_(this).m_createArtwork():_(this).m_createConversation();
+		}
+		if (null!=content) {
+			let existing=this.GetViewFor(content);
+			if (null!=existing) {
+				this.CloseView(existing, true);
+			}
+		}
+		let view=new type(this, content);
 		let modal=new Modal(this.Text(type.TitleKey), type.MinimumWidth
 			, () => this.Focus(view)
 			, () => this.CloseView(view)
 			, () => this.ArrangeModals(view));
 		view.Modal=modal;
 		_(this).m_views.push(view);
-		let content=modal.Mount(_(this).m_root.querySelector('[data-slot="overlay"]'));
-		view.Mount(content);
+		let host=modal.Mount(_(this).m_root.querySelector('[data-slot="overlay"]'));
+		view.Mount(host);
 		if (view instanceof Dialogue) {
-			this.Modules.Register('Conversation', view.Conversation);
-			if (true===_(this).m_started) {
-				view.Conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'Conversation error:'));
+			if (null!=view.Conversation) {
+				if (null===view.Conversation.TargetArtwork) {
+					view.Conversation.TargetArtwork=_(this).m_target?.Artwork??null;
+				}
 			}
 		}
 		this.ArrangeModals(view);
@@ -92,11 +75,12 @@ var Workspace=Function.extend(Object, function () {
 		return view;
 	};
 
-	_['public'].CloseView=function (view) {
+	_['public'].CloseView=function (view, retain=false) {
 		let $this=_(this);
 		if (false===$this.m_views.includes(view)) {
-			return;
+			return null;
 		}
+		let content=view instanceof Editor?view.Artwork:view instanceof Dialogue?view.Conversation:null;
 		$this.m_views=$this.m_views.filter((entry) => entry!==view);
 		view.Unmount();
 		view.Modal.Dispose();
@@ -106,27 +90,49 @@ var Workspace=Function.extend(Object, function () {
 		if ($this.m_focused===view) {
 			$this.m_focused=$this.m_views.at(-1)??null;
 		}
-		if (view instanceof Dialogue) {
-			let remaining=this.GetDialogue();
-			this.Modules.Register('Conversation', remaining?.Conversation??Conversation);
+		if (true!==retain) {
+			if (view instanceof Editor) {
+				for (let dialogue of $this.m_views) {
+					if (dialogue instanceof Dialogue) {
+						if (dialogue.Conversation?.TargetArtwork===content) {
+							dialogue.Conversation.TargetArtwork=$this.m_target?.Artwork??null;
+							dialogue.TargetId=null;
+						}
+					}
+				}
+				content?.Dispose();
+			}
+			else if (view instanceof Dialogue) {
+				content?.Dispose();
+			}
 		}
 		this.ReleaseUrls();
+		return true===retain?content:null;
 	};
 
 	_['public'].Focus=function (view) {
 		let $this=_(this);
+		let previous=$this.m_target?.Artwork??null;
 		$this.m_focused=view;
 		view.Modal.SetZIndex(++$this.m_nextZIndex);
 		if (view instanceof Editor) {
 			$this.m_target=view;
-		}
-		if (view instanceof Dialogue) {
-			this.Modules.Register('Conversation', view.Conversation);
+			for (let dialogue of $this.m_views) {
+				if (dialogue instanceof Dialogue) {
+					if (null===dialogue.TargetId) {
+						if (null!=dialogue.Conversation) {
+							if (dialogue.Conversation.TargetArtwork===previous) {
+								dialogue.Conversation.TargetArtwork=view.Artwork;
+							}
+						}
+					}
+				}
+			}
 		}
 	};
 
 	_['public'].GetTargets=function () {
-		return _(this).m_views.filter((view) => view instanceof Editor).map((view) => view.Id+': '+(view.Artwork.GetActiveMedia()?.Title??'Empty')).join('\n');
+		return _(this).m_views.filter((view) => view instanceof Editor).map((view) => view.Id+': '+(view.Artwork?.GetActiveMedia()?.Title??'Empty')).join('\n');
 	};
 
 	_['public'].GetEditor=function (id) {
@@ -146,8 +152,13 @@ var Workspace=Function.extend(Object, function () {
 		if (null===editor) {
 			ThrowHelper.Throw('No Editor is open.');
 		}
-		if (dialogue instanceof Dialogue) {
-			dialogue.TargetId=editor.Id;
+		_(this).EnsureArtwork(editor);
+		if (dialogue instanceof Conversation) {
+			dialogue.TargetArtwork=editor.Artwork;
+			let view=this.GetViewFor(dialogue);
+			if (null!=view) {
+				view.TargetId=editor.Id;
+			}
 		}
 		else {
 			_(this).m_target=editor;
@@ -155,19 +166,48 @@ var Workspace=Function.extend(Object, function () {
 		return editor.Id;
 	};
 
-	_['public'].Start=async function (language) {
-		try {
-			await this.Modules.InitializeAsync();
+	_['public'].GetViewFor=function (content) {
+		return _(this).m_views.find((view) => view instanceof Editor?view.Artwork===content:view instanceof Dialogue?view.Conversation===content:false)??null;
+	};
+
+	_['public'].Invoke=function (name, args, source) {
+		if (name==='Workspace.GetTargets') {
+			return this.GetTargets();
 		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Module startup failed:');
+		if (name==='Workspace.SelectTarget') {
+			return this.SelectTarget(args, source);
 		}
-		_(this).m_started=true;
-		for (let view of _(this).m_views) {
-			if (view instanceof Dialogue) {
-				view.Conversation.Start(language).catch((error) => ThrowHelper.Report(error, 'Conversation error:'));
+		if (name==='Workspace.ShowArtwork') {
+			let editor=this.GetEditor();
+			if (null!=editor) {
+				if (null===editor.Artwork) {
+					editor.Attach(args);
+					return editor.Id;
+				}
+			}
+			return this.OpenView('Editor', args).Id;
+		}
+		ThrowHelper.Throw('Unknown UI action: '+name);
+	};
+
+	_['public'].EnsureArtwork=function (editor) {
+		if (null===editor.Artwork) {
+			editor.Attach(_(this).m_createArtwork());
+			if (_(this).m_target===editor) {
+				for (let view of _(this).m_views) {
+					if (view instanceof Dialogue) {
+						if (null===view.TargetId) {
+							if (null!=view.Conversation) {
+								if (null===view.Conversation.TargetArtwork) {
+									view.Conversation.TargetArtwork=editor.Artwork;
+								}
+							}
+						}
+					}
+				}
 			}
 		}
+		return editor.Artwork;
 	};
 
 	_['public'].GetUrl=function (media) {
@@ -186,12 +226,12 @@ var Workspace=Function.extend(Object, function () {
 		let used=[];
 		for (let view of $this.m_views) {
 			if (view instanceof Editor) {
-				for (let media of view.Artwork.History) {
+				for (let media of view.Artwork?.History??[]) {
 					used.push(media);
 				}
 			}
 			if (view instanceof Dialogue) {
-				for (let message of view.Conversation.GetMessages()) {
+				for (let message of view.Conversation?.GetMessages()??[]) {
 					used.push(message.Attachment);
 				}
 			}
@@ -207,92 +247,6 @@ var Workspace=Function.extend(Object, function () {
 	_['public'].GetDialogue=function () {
 		let focused=_(this).m_focused;
 		return focused instanceof Dialogue?focused:_(this).m_views.find((view) => view instanceof Dialogue)??null;
-	};
-
-	_['public'].SelectImage=async function (editor) {
-		let image=await this.ImageService.Select();
-		if (null!=image) {
-			if (false===_(this).m_views.includes(editor)) {
-				ThrowHelper.Throw('Target Editor was closed before the image arrived.');
-			}
-			editor.Artwork.Add(image);
-			let dialogue=this.GetDialogue();
-			dialogue?.Conversation.ReportResult(dialogue.GetAssistant(), 'Media selected', image);
-		}
-		return image;
-	};
-
-	_['public'].CaptureImage=async function (editor) {
-		let image=await this.ImageService.Capture();
-		if (null!=image) {
-			if (false===_(this).m_views.includes(editor)) {
-				ThrowHelper.Throw('Target Editor was closed before the camera image arrived.');
-			}
-			editor.Artwork.Add(image);
-			let dialogue=this.GetDialogue();
-			dialogue?.Conversation.ReportResult(dialogue.GetAssistant(), 'Camera image captured', image);
-		}
-		return image;
-	};
-
-	_['public'].DownloadMedia=function (editor) {
-		let selected=editor.Artwork.GetActiveMedia();
-		if (selected instanceof Media.Video) {
-			return this.VideoService.Download(selected);
-		}
-		if (selected instanceof Media.Image) {
-			return this.ImageService.Download(selected);
-		}
-		return null;
-	};
-
-	_['public'].Invoke=async function (name, args, previous, dialogue) {
-		if (name==='Workspace.GetTargets') {
-			return this.GetTargets();
-		}
-		if (name==='Workspace.SelectTarget') {
-			return this.SelectTarget(args, dialogue);
-		}
-		let editor=this.GetEditor(args?.TargetId??dialogue?.TargetId);
-		let artwork=editor?.Artwork;
-		let selected=artwork?.GetActiveMedia()??null;
-		let image=selected instanceof Media.Image?await artwork.GetLegacyMedia(selected):null;
-		let current=previous??artwork?.GetCurrentMedia()??null;
-		let media=current instanceof Media?current:this.ImageService.GetAttachment(current);
-		let artifact=current;
-		if (media===selected) {
-			artifact=image;
-		}
-		else if (null!=media) {
-			artifact=null!=artwork?await artwork.GetLegacyMedia(media):media;
-		}
-		let input={image, artifact};
-		let value;
-		if (name==='ImageService.Generate') {
-			value=await this.ImageService.Generate(args, selected);
-		}
-		else if (name==='VideoService.Generate') {
-			value=await this.VideoService.Generate(args, selected);
-		}
-		else if (true===name.startsWith('Conversation.')) {
-			let method=name.split('.')[1];
-			value=await dialogue.Conversation[method].call(dialogue.Conversation, args, input);
-		}
-		else {
-			value=await this.Modules.InvokeAsync(name, args, input);
-		}
-		value=await this.ImageService.CompleteInvocation(value, input, name);
-		let attachment=this.ImageService.GetAttachment(value);
-		if (null!=attachment) {
-			if (null===editor) {
-				editor=this.OpenView('Editor');
-			}
-			if (false===_(this).m_views.includes(editor)) {
-				ThrowHelper.Throw('Target Editor was closed before the result arrived.');
-			}
-			editor.Artwork.Add(attachment);
-		}
-		return value;
 	};
 
 	_['public'].GetLocale=function () {
@@ -312,7 +266,8 @@ var Workspace=Function.extend(Object, function () {
 			}
 		}
 		let navigation=root.querySelector('[data-role="navigation"]');
-		navigation.replaceChildren(...Workspace.Loaded.map((view) => {
+		navigation.replaceChildren(...Workspace.Views.map((name) => {
+			let view=this.Modules.Get(name);
 			let button=document.createElement('button');
 			button.dataset.control='open-view';
 			button.dataset.view=view.Name;
@@ -407,8 +362,6 @@ var Workspace=Function.extend(Object, function () {
 	};
 
 	_['public'].Modules=null;
-	_['public'].ImageService=null;
-	_['public'].VideoService=null;
 
 	_['protected'].m_root=null;
 	_['protected'].m_views=null;
@@ -417,5 +370,6 @@ var Workspace=Function.extend(Object, function () {
 	_['protected'].m_focused=null;
 	_['protected'].m_target=null;
 	_['protected'].m_nextZIndex=50;
-	_['protected'].m_started=false;
+	_['protected'].m_createArtwork=null;
+	_['protected'].m_createConversation=null;
 });

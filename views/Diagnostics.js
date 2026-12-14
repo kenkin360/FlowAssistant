@@ -17,7 +17,7 @@ var Diagnostics=Function.extend(Object, function () {
 		root.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:200';
 		host.appendChild(root);
 		_(this).m_root=root;
-		_(this).m_unsubscribe=Diagnostics.Capture.Subscribe((uncaught) => {
+		_(this).m_unsubscribe=Diagnostics.Debugger.Subscribe((uncaught) => {
 			if (true===uncaught) {
 				this.Open();
 			}
@@ -25,7 +25,7 @@ var Diagnostics=Function.extend(Object, function () {
 				this.Update();
 			}
 		});
-		if (true===Diagnostics.Capture.HasUncaught()) {
+		if (true===Diagnostics.Debugger.HasUncaught()) {
 			this.Open();
 		}
 	};
@@ -73,7 +73,7 @@ var Diagnostics=Function.extend(Object, function () {
 	_['public'].Update=function () {
 		let output=_(this).m_output;
 		if (null!==output) {
-			output.textContent=Diagnostics.Capture.GetEntries().join('\n\n');
+			output.textContent=Diagnostics.Debugger.GetEntries().join('\n\n');
 			output.parentNode.scrollTop=output.parentNode.scrollHeight;
 		}
 	};
@@ -90,6 +90,6 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_output=null;
 	_['protected'].m_unsubscribe=null;
 
-	Diagnostics.Capture=new Capture();
-	Diagnostics.Capture.Install();
+	Diagnostics.Debugger=new Debugger();
+	Diagnostics.Debugger.Install();
 });

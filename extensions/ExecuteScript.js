@@ -10,7 +10,7 @@ var ExecuteScript=Function.extend(Object, function () {
 		let $this=_(this);
 		$this.m_this=$that;
 		$this.m_frame=frame;
-		(Diagnostics.Capture).Install(frame.contentWindow);
+		(Diagnostics.Debugger).Install(frame.contentWindow);
 	}
 
 	_['public'].Run=function (args) {

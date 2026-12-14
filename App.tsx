@@ -13,6 +13,8 @@ var App=Function.extend(React.Component, function () {
 		let $this=_(this);
 		$this.m_workspace=null;
 		$this.m_modules=null;
+		$this.m_imageService=null;
+		$this.m_videoService=null;
 		$this.m_diagnostics=null;
 		$this.m_error=null;
 		$this.m_loading=false;
@@ -55,6 +57,53 @@ var App=Function.extend(React.Component, function () {
 		}
 	};
 
+	_['protected'].GetImageService=function () {
+		let $this=_(this);
+		if (null===$this.m_imageService) {
+			$this.m_imageService=new ImageService(async (image) => {
+				let source=new Image();
+				source.src='data:'+image.mimeType+';base64,'+image.base64;
+				await source.decode();
+				if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
+					ThrowHelper.Throw('Unable to read image dimensions.');
+				}
+				return new Dimensions(source.naturalWidth, source.naturalHeight);
+			});
+		}
+		return $this.m_imageService;
+	};
+
+	_['protected'].GetVideoService=function () {
+		let $this=_(this);
+		if (null===$this.m_videoService) {
+			$this.m_videoService=new VideoService();
+		}
+		return $this.m_videoService;
+	};
+
+	_['protected'].CreateArtwork=function () {
+		return new Artwork(() => _(this).GetImageService(), () => _(this).GetVideoService()
+			, (event, image) => {
+				let conversation=_(this).m_workspace?.GetDialogue()?.Conversation;
+				conversation?.ReportResult(conversation.GetParticipant(), event, image);
+			});
+	};
+
+	_['protected'].CreateConversation=function () {
+		let conversation=new Conversation(_(this).m_modules
+			, () => _(this).GetImageService()
+			, () => _(this).GetVideoService()
+			, () => _(this).CreateArtwork()
+			, (name, args, source) => _(this).m_workspace?.Invoke(name, args, source)??null);
+		let assistant=new Assistant(
+			(name, args, previous) => conversation.Invoke(name, args, previous)
+			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment)
+			, (value) => _(this).GetImageService().GetAttachment(value));
+		conversation.AddParticipant(assistant);
+		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'Conversation error:'));
+		return conversation;
+	};
+
 	_['protected'].Load=function (component) {
 		let $this=_(component);
 		if (true===$this.m_loading) {
@@ -84,7 +133,6 @@ var App=Function.extend(React.Component, function () {
 			component.forceUpdate();
 			Resource.Module.CreateAsync('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw').then(async (resource) => {
 				$this.m_modules=resource.GetValue().Default;
-				$this.m_modules.Register('Modules', $this.m_modules);
 				$this.m_progress={File:'Modules.js', Completed:1, Total:0};
 				component.forceUpdate();
 				await $this.m_modules.InstallAsync({name:'Bundle', source:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
@@ -124,9 +172,15 @@ var App=Function.extend(React.Component, function () {
 				catch (error) {
 					ThrowHelper.Report(error, 'Unable to read compiled source:');
 				}
-				await loaded.Workspace.Load($this.m_modules);
+				try {
+					await $this.m_modules.InitializeAsync();
+				}
+				catch (error) {
+					ThrowHelper.Report(error, 'Module startup failed:');
+				}
 				$this.m_loading=false;
-				$this.m_workspace=new loaded.Workspace($this.m_modules, $this.m_diagnostics);
+				$this.m_workspace=new loaded.Workspace($this.m_modules, $this.m_diagnostics
+					, () => _(this).CreateArtwork(), () => _(this).CreateConversation());
 				$this.m_workspace.Mount(document.body);
 				component.forceUpdate();
 			}).catch((error) => fail(error));
@@ -164,6 +218,8 @@ var App=Function.extend(React.Component, function () {
 
 	_['protected'].m_workspace=null;
 	_['protected'].m_modules=null;
+	_['protected'].m_imageService=null;
+	_['protected'].m_videoService=null;
 	_['protected'].m_diagnostics=null;
 	_['protected'].m_error=null;
 	_['protected'].m_loading=false;

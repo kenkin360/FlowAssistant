@@ -2,9 +2,15 @@ var Conversation=Function.extend(Object, function () {
 	var _=this(Conversation);
 	Conversation=_[Conversation];
 
-	function Conversation() {
+	function Conversation(modules, getImageService, getVideoService, createArtwork, invokeUi) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
+		$this.m_modules=modules;
+		$this.m_getImageService=getImageService;
+		$this.m_getVideoService=getVideoService;
+		$this.m_createArtwork=createArtwork;
+		$this.m_invokeUi=invokeUi;
+		$this.m_disposed=false;
 		$this.m_messages=[];
 		$this.m_participants=new Set();
 		$this.m_listeners=new Set();
@@ -23,6 +29,66 @@ var Conversation=Function.extend(Object, function () {
 
 	_['public'].GetMessages=function () {
 		return _(this).m_messages;
+	};
+
+	_['public'].Invoke=async function (name, args, previous) {
+		let $this=_(this);
+		if (true===name.startsWith('Workspace.')) {
+			return $this.m_invokeUi(name, args, this);
+		}
+		if (null!=args?.TargetId) {
+			$this.m_invokeUi('Workspace.SelectTarget', args.TargetId, this);
+		}
+		let artwork=this.TargetArtwork;
+		if (true===artwork?.IsDisposed()) {
+			artwork=null;
+			this.TargetArtwork=null;
+		}
+		let selected=artwork?.GetActiveMedia()??null;
+		let image=selected instanceof Media.Image?await artwork.GetLegacyMedia(selected):null;
+		let current=previous??artwork?.GetCurrentMedia()??null;
+		let imageService=$this.m_getImageService();
+		let media=current instanceof Media?current:imageService.GetAttachment(current);
+		let artifact=current;
+		if (media===selected) {
+			artifact=image;
+		}
+		else if (null!=media) {
+			artifact=null!=artwork?await artwork.GetLegacyMedia(media):media;
+		}
+		let input={image, artifact};
+		let value;
+		if (name==='ImageService.Generate') {
+			value=await imageService.Generate(args, selected);
+		}
+		else if (name==='VideoService.Generate') {
+			value=await $this.m_getVideoService().Generate(args, selected);
+		}
+		else if (true===name.startsWith('Conversation.')) {
+			let method=name.split('.')[1];
+			value=await this[method].call(this, args, input);
+		}
+		else if (true===name.startsWith('Modules.')) {
+			let method=name.split('.')[1];
+			value=await $this.m_modules[method].call($this.m_modules, args, input);
+		}
+		else {
+			value=await $this.m_modules.InvokeAsync(name, args, input);
+		}
+		value=await imageService.CompleteInvocation(value, input, name);
+		if (true===$this.m_disposed) {
+			return null;
+		}
+		let attachment=imageService.GetAttachment(value);
+		if (null!=attachment) {
+			if (null===artwork) {
+				artwork=$this.m_createArtwork();
+				this.TargetArtwork=artwork;
+				$this.m_invokeUi('Workspace.ShowArtwork', artwork, this);
+			}
+			artwork.Add(attachment);
+		}
+		return value;
 	};
 
 	_['protected'].Add=function (sender, text, attachment) {
@@ -72,6 +138,9 @@ var Conversation=Function.extend(Object, function () {
 	};
 
 	_['protected'].PublishResponse=function (participant, response, attachment) {
+		if (true===_(this).m_disposed) {
+			return;
+		}
 		if (null==response) {
 			return;
 		}
@@ -104,8 +173,21 @@ var Conversation=Function.extend(Object, function () {
 		_(this).Notify();
 	};
 
+	_['public'].Dispose=function () {
+		this.Stop();
+		let $this=_(this);
+		$this.m_disposed=true;
+		$this.m_participants.clear();
+		$this.m_listeners.clear();
+		$this.m_messages=[];
+		this.TargetArtwork=null;
+	};
+
 	_['public'].Receive=function (sender, value, attachment, participant) {
 		let $this=_(this);
+		if (true===$this.m_disposed) {
+			return Promise.resolve();
+		}
 		let message=String(value??'').trim();
 		let recipient=participant??this.GetParticipant();
 		if ((''===message)||(null==recipient)) {
@@ -180,6 +262,9 @@ var Conversation=Function.extend(Object, function () {
 
 	_['public'].ReportResult=function (participant, event, value) {
 		let $this=_(this);
+		if (true===$this.m_disposed) {
+			return;
+		}
 		let previous=$this.m_waiting.get(participant)??Promise.resolve();
 		let work=previous.then(() => $this.m_ready).then(() => $this.ProcessNotification(participant, event, value))
 			.catch((error) => ThrowHelper.Report(error, 'Conversation error:')).finally(() => {
@@ -196,6 +281,14 @@ var Conversation=Function.extend(Object, function () {
 			, (response, result) => _(this).PublishResponse(participant, response, result??value));
 	};
 
+	_['public'].TargetArtwork=null;
+
+	_['protected'].m_modules=null;
+	_['protected'].m_getImageService=null;
+	_['protected'].m_getVideoService=null;
+	_['protected'].m_createArtwork=null;
+	_['protected'].m_invokeUi=null;
+	_['protected'].m_disposed=false;
 	_['protected'].m_messages=null;
 	_['protected'].m_participants=null;
 	_['protected'].m_listeners=null;

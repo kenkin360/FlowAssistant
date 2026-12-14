@@ -45,8 +45,10 @@ var Bundle=Function.extend(Function, function () {
 
 	Bundle.Config=[
 		['Workspace', Bundle.SourceUrl('views/Workspace.js')]
+		, ['Editor', Bundle.SourceUrl('views/Editor.js')]
+		, ['Dialogue', Bundle.SourceUrl('views/Dialogue.js')]
 		, ['ViewBase', Bundle.SourceUrl('views/ViewBase.js')]
-		, ['Artwork', Bundle.SourceUrl('models/Artwork.js')]
+		, ['Artwork', Bundle.SourceUrl('Artwork.js')]
 		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 		, ['Conversation', Bundle.SourceUrl('Conversation.js')]
 		, ['HtmlNode', 'https://esm.sh/gh/kenkin360/FlowerX/HtmlNode.js?raw']
@@ -63,6 +65,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
-		, ['Capture', Bundle.SourceUrl('views/Capture.js')]
+		, ['Debugger', Bundle.SourceUrl('Debugger.js')]
 	];
 });
