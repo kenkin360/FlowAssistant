@@ -96,7 +96,7 @@ var Workspace=Function.extend(Object, function () {
 					if (dialogue instanceof Dialogue) {
 						if (dialogue.Conversation?.TargetArtwork===content) {
 							dialogue.Conversation.TargetArtwork=$this.m_target?.Artwork??null;
-							dialogue.TargetId=null;
+							dialogue.Conversation.IsTargetPinned=false;
 						}
 					}
 				}
@@ -112,18 +112,15 @@ var Workspace=Function.extend(Object, function () {
 
 	_['public'].Focus=function (view) {
 		let $this=_(this);
-		let previous=$this.m_target?.Artwork??null;
 		$this.m_focused=view;
 		view.Modal.SetZIndex(++$this.m_nextZIndex);
 		if (view instanceof Editor) {
 			$this.m_target=view;
 			for (let dialogue of $this.m_views) {
 				if (dialogue instanceof Dialogue) {
-					if (null===dialogue.TargetId) {
-						if (null!=dialogue.Conversation) {
-							if (dialogue.Conversation.TargetArtwork===previous) {
-								dialogue.Conversation.TargetArtwork=view.Artwork;
-							}
+					if (null!=dialogue.Conversation) {
+						if (false===dialogue.Conversation.IsTargetPinned) {
+							dialogue.Conversation.TargetArtwork=view.Artwork;
 						}
 					}
 				}
@@ -155,10 +152,7 @@ var Workspace=Function.extend(Object, function () {
 		_(this).EnsureArtwork(editor);
 		if (dialogue instanceof Conversation) {
 			dialogue.TargetArtwork=editor.Artwork;
-			let view=this.GetViewFor(dialogue);
-			if (null!=view) {
-				view.TargetId=editor.Id;
-			}
+			dialogue.IsTargetPinned=true;
 		}
 		else {
 			_(this).m_target=editor;
@@ -196,8 +190,8 @@ var Workspace=Function.extend(Object, function () {
 			if (_(this).m_target===editor) {
 				for (let view of _(this).m_views) {
 					if (view instanceof Dialogue) {
-						if (null===view.TargetId) {
-							if (null!=view.Conversation) {
+						if (null!=view.Conversation) {
+							if (false===view.Conversation.IsTargetPinned) {
 								if (null===view.Conversation.TargetArtwork) {
 									view.Conversation.TargetArtwork=editor.Artwork;
 								}

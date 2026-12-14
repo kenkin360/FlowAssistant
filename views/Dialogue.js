@@ -6,7 +6,6 @@ var Dialogue=Function.extend(ViewBase, function () {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		this.Conversation=conversation??null;
-		this.TargetId=null;
 		$this.m_lastMessages=null;
 		$this.m_lastNode=null;
 		$this.m_lastConsulting=null;
@@ -224,7 +223,6 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Conversation=null;
-	_['public'].TargetId=null;
 
 	_['protected'].m_lastMessages=null;
 	_['protected'].m_lastNode=null;

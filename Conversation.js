@@ -43,6 +43,7 @@ var Conversation=Function.extend(Object, function () {
 		if (true===artwork?.IsDisposed()) {
 			artwork=null;
 			this.TargetArtwork=null;
+			this.IsTargetPinned=false;
 		}
 		let selected=artwork?.GetActiveMedia()??null;
 		let image=selected instanceof Media.Image?await artwork.GetLegacyMedia(selected):null;
@@ -181,6 +182,7 @@ var Conversation=Function.extend(Object, function () {
 		$this.m_listeners.clear();
 		$this.m_messages=[];
 		this.TargetArtwork=null;
+		this.IsTargetPinned=false;
 	};
 
 	_['public'].Receive=function (sender, value, attachment, participant) {
@@ -282,6 +284,7 @@ var Conversation=Function.extend(Object, function () {
 	};
 
 	_['public'].TargetArtwork=null;
+	_['public'].IsTargetPinned=false;
 
 	_['protected'].m_modules=null;
 	_['protected'].m_getImageService=null;
