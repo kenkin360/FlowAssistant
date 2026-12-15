@@ -22,7 +22,7 @@ var Workspace=Function.extend(Object, function () {
 	_['public'].Mount=function (host) {
 		let root=document.createElement('div');
 		root.className='ca-app';
-		root.style.cssText='position:fixed;inset:0;width:100%;height:100%';
+		(root.style).cssText='position:fixed;inset:0;width:100%;height:100%';
 		root.innerHTML=this.GetLayout();
 		host.appendChild(root);
 		_(this).m_root=root;
@@ -41,13 +41,11 @@ var Workspace=Function.extend(Object, function () {
 	};
 
 	_['public'].OpenView=function (name, content) {
-		if (false===Workspace.Views.includes(name)) {
+		if (false===(Workspace.Views).includes(name)) {
 			return null;
 		}
-		let type=this.Modules.Get(name);
-		if (undefined===content) {
-			content=name==='Editor'?_(this).m_createArtwork():_(this).m_createConversation();
-		}
+		let type=(this.Modules).Get(name);
+		content=_(this).ResolveContent(name, content);
 		if (null!=content) {
 			let existing=this.GetViewFor(content);
 			if (null!=existing) {
@@ -60,51 +58,42 @@ var Workspace=Function.extend(Object, function () {
 			, () => this.CloseView(view)
 			, () => this.ArrangeModals(view));
 		view.Modal=modal;
-		_(this).m_views.push(view);
-		let host=modal.Mount(_(this).m_root.querySelector('[data-slot="overlay"]'));
+		(_(this).m_views).push(view);
+		let host=modal.Mount((_(this).m_root).querySelector('[data-slot="overlay"]'));
 		view.Mount(host);
-		if (view instanceof Dialogue) {
-			if (null!=view.Conversation) {
-				if (null===view.Conversation.TargetArtwork) {
-					view.Conversation.TargetArtwork=_(this).m_target?.Artwork??null;
-				}
-			}
-		}
+		_(this).SetInitialTarget(view);
 		this.ArrangeModals(view);
 		this.Focus(view);
 		return view;
 	};
 
+	_['protected'].ResolveContent=function (name, content) {
+		if (undefined!==content) {
+			return content;
+		}
+		return name==='Editor'?_(this).m_createArtwork():_(this).m_createConversation();
+	};
+
 	_['public'].CloseView=function (view, retain=false) {
 		let $this=_(this);
-		if (false===$this.m_views.includes(view)) {
+		if (false===($this.m_views).includes(view)) {
 			return null;
 		}
 		let content=view instanceof Editor?view.Artwork:view instanceof Dialogue?view.Conversation:null;
-		$this.m_views=$this.m_views.filter((entry) => entry!==view);
+		$this.m_views=($this.m_views).filter((entry) => entry!==view);
 		view.Unmount();
-		view.Modal.Dispose();
+		(view.Modal).Dispose();
 		if ($this.m_target===view) {
-			$this.m_target=$this.m_views.find((entry) => entry instanceof Editor)??null;
+			$this.m_target=($this.m_views).find((entry) => entry instanceof Editor)??null;
 		}
 		if ($this.m_focused===view) {
-			$this.m_focused=$this.m_views.at(-1)??null;
+			$this.m_focused=($this.m_views).at(-1)??null;
 		}
 		if (true!==retain) {
 			if (view instanceof Editor) {
-				for (let dialogue of $this.m_views) {
-					if (dialogue instanceof Dialogue) {
-						if (dialogue.Conversation?.TargetArtwork===content) {
-							dialogue.Conversation.TargetArtwork=$this.m_target?.Artwork??null;
-							dialogue.Conversation.IsTargetPinned=false;
-						}
-					}
-				}
-				content?.Dispose();
+				_(this).DetachTarget(content);
 			}
-			else if (view instanceof Dialogue) {
-				content?.Dispose();
-			}
+			content?.Dispose();
 		}
 		this.ReleaseUrls();
 		return true===retain?content:null;
@@ -113,35 +102,61 @@ var Workspace=Function.extend(Object, function () {
 	_['public'].Focus=function (view) {
 		let $this=_(this);
 		$this.m_focused=view;
-		view.Modal.SetZIndex(++$this.m_nextZIndex);
-		if (view instanceof Editor) {
-			$this.m_target=view;
-			for (let dialogue of $this.m_views) {
-				if (dialogue instanceof Dialogue) {
-					if (null!=dialogue.Conversation) {
-						if (false===dialogue.Conversation.IsTargetPinned) {
-							dialogue.Conversation.TargetArtwork=view.Artwork;
-						}
-					}
-				}
+		(view.Modal).SetZIndex(++$this.m_nextZIndex);
+		if (false===(view instanceof Editor)) {
+			return;
+		}
+		$this.m_target=view;
+		_(this).AssignTarget(view.Artwork);
+	};
+
+	_['protected'].GetConversations=function () {
+		return (_(this).m_views).filter((view) => view instanceof Dialogue)
+			.map((view) => view.Conversation).filter((conversation) => null!=conversation);
+	};
+
+	_['protected'].SetInitialTarget=function (view) {
+		if (false===(view instanceof Dialogue)) {
+			return;
+		}
+		if (null!=view.Conversation) {
+			if (null===(view.Conversation).TargetArtwork) {
+				(view.Conversation).TargetArtwork=(_(this).m_target)?.Artwork??null;
+			}
+		}
+	};
+
+	_['protected'].AssignTarget=function (artwork) {
+		for (let conversation of _(this).GetConversations()) {
+			if (false===conversation.IsTargetPinned) {
+				conversation.TargetArtwork=artwork;
+			}
+		}
+	};
+
+	_['protected'].DetachTarget=function (artwork) {
+		for (let conversation of _(this).GetConversations()) {
+			if (conversation.TargetArtwork===artwork) {
+				conversation.TargetArtwork=(_(this).m_target)?.Artwork??null;
+				conversation.IsTargetPinned=false;
 			}
 		}
 	};
 
 	_['public'].GetTargets=function () {
-		return _(this).m_views.filter((view) => view instanceof Editor).map((view) => view.Id+': '+(view.Artwork?.GetActiveMedia()?.Title??'Empty')).join('\n');
+		return (_(this).m_views).filter((view) => view instanceof Editor).map((view) => view.Id+': '+((view.Artwork)?.GetActiveMedia()?.Title??'Empty')).join('\n');
 	};
 
 	_['public'].GetEditor=function (id) {
 		let $this=_(this);
 		let editor=$this.m_target;
 		if (null!=id) {
-			editor=$this.m_views.find((view) => (view instanceof Editor)?view.Id===id:false);
+			editor=($this.m_views).find((view) => (view instanceof Editor)?view.Id===id:false);
 			if (undefined===editor) {
 				ThrowHelper.Throw('Target Editor is not open: '+id);
 			}
 		}
-		return editor??$this.m_views.find((view) => view instanceof Editor)??null;
+		return editor??($this.m_views).find((view) => view instanceof Editor)??null;
 	};
 
 	_['public'].SelectTarget=function (id, dialogue) {
@@ -161,7 +176,7 @@ var Workspace=Function.extend(Object, function () {
 	};
 
 	_['public'].GetViewFor=function (content) {
-		return _(this).m_views.find((view) => view instanceof Editor?view.Artwork===content:view instanceof Dialogue?view.Conversation===content:false)??null;
+		return (_(this).m_views).find((view) => view instanceof Editor?view.Artwork===content:view instanceof Dialogue?view.Conversation===content:false)??null;
 	};
 
 	_['public'].Invoke=function (name, args, source) {
@@ -172,36 +187,42 @@ var Workspace=Function.extend(Object, function () {
 			return this.SelectTarget(args, source);
 		}
 		if (name==='Workspace.ShowArtwork') {
-			let editor=this.GetEditor();
-			if (null!=editor) {
-				if (null===editor.Artwork) {
-					editor.Attach(args);
-					return editor.Id;
-				}
-			}
-			return this.OpenView('Editor', args).Id;
+			return _(this).ShowArtwork(this, args);
 		}
 		ThrowHelper.Throw('Unknown UI action: '+name);
 	};
 
-	_['public'].EnsureArtwork=function (editor) {
-		if (null===editor.Artwork) {
-			editor.Attach(_(this).m_createArtwork());
-			if (_(this).m_target===editor) {
-				for (let view of _(this).m_views) {
-					if (view instanceof Dialogue) {
-						if (null!=view.Conversation) {
-							if (false===view.Conversation.IsTargetPinned) {
-								if (null===view.Conversation.TargetArtwork) {
-									view.Conversation.TargetArtwork=editor.Artwork;
-								}
-							}
-						}
-					}
-				}
+	_['protected'].ShowArtwork=function (workspace, artwork) {
+		let editor=workspace.GetEditor();
+		if (null!=editor) {
+			if (null===editor.Artwork) {
+				editor.Attach(artwork);
+				return editor.Id;
 			}
 		}
+		return (workspace.OpenView('Editor', artwork)).Id;
+	};
+
+	_['public'].EnsureArtwork=function (editor) {
+		if (null!==editor.Artwork) {
+			return editor.Artwork;
+		}
+		editor.Attach(_(this).m_createArtwork());
+		if (_(this).m_target===editor) {
+			_(this).AssignEmptyTargets(editor.Artwork);
+		}
 		return editor.Artwork;
+	};
+
+	_['protected'].AssignEmptyTargets=function (artwork) {
+		for (let conversation of _(this).GetConversations()) {
+			if (true===conversation.IsTargetPinned) {
+				continue;
+			}
+			if (null===conversation.TargetArtwork) {
+				conversation.TargetArtwork=artwork;
+			}
+		}
 	};
 
 	_['public'].GetUrl=function (media) {
@@ -209,38 +230,39 @@ var Workspace=Function.extend(Object, function () {
 			return null;
 		}
 		let $this=_(this);
-		if (false===$this.m_urls.has(media)) {
-			$this.m_urls.set(media, URL.createObjectURL(media.Data));
+		if (false===($this.m_urls).has(media)) {
+			($this.m_urls).set(media, URL.createObjectURL(media.Data));
 		}
-		return $this.m_urls.get(media);
+		return ($this.m_urls).get(media);
 	};
 
 	_['public'].ReleaseUrls=function () {
 		let $this=_(this);
-		let used=[];
-		for (let view of $this.m_views) {
-			if (view instanceof Editor) {
-				for (let media of view.Artwork?.History??[]) {
-					used.push(media);
-				}
-			}
-			if (view instanceof Dialogue) {
-				for (let message of view.Conversation?.GetMessages()??[]) {
-					used.push(message.Attachment);
-				}
-			}
-		}
+		let used=_(this).GetUsedMedia();
 		for (let [media, url] of $this.m_urls) {
 			if (false===used.includes(media)) {
 				URL.revokeObjectURL(url);
-				$this.m_urls.delete(media);
+				($this.m_urls).delete(media);
 			}
 		}
 	};
 
+	_['protected'].GetUsedMedia=function () {
+		let used=[];
+		for (let view of _(this).m_views) {
+			if (view instanceof Editor) {
+				used.push(...((view.Artwork)?.History??[]));
+			}
+			if (view instanceof Dialogue) {
+				used.push(...((view.Conversation)?.GetMessages()??[]).map((message) => message.Attachment));
+			}
+		}
+		return used;
+	};
+
 	_['public'].GetDialogue=function () {
 		let focused=_(this).m_focused;
-		return focused instanceof Dialogue?focused:_(this).m_views.find((view) => view instanceof Dialogue)??null;
+		return focused instanceof Dialogue?focused:(_(this).m_views).find((view) => view instanceof Dialogue)??null;
 	};
 
 	_['public'].GetLocale=function () {
@@ -255,67 +277,75 @@ var Workspace=Function.extend(Object, function () {
 	_['public'].Localize=function () {
 		let root=_(this).m_root;
 		for (let node of root.querySelectorAll('[data-i18n]')) {
-			if (Object.prototype.hasOwnProperty.call(DisplayText.Default.Entries, node.dataset.i18n)) {
-				node.textContent=this.Text(node.dataset.i18n);
+			if (((Object.prototype).hasOwnProperty).call((DisplayText.Default).Entries, (node.dataset).i18n)) {
+				node.textContent=this.Text((node.dataset).i18n);
 			}
 		}
 		let navigation=root.querySelector('[data-role="navigation"]');
-		navigation.replaceChildren(...Workspace.Views.map((name) => {
-			let view=this.Modules.Get(name);
+		navigation.replaceChildren(...(Workspace.Views).map((name) => {
+			let view=(this.Modules).Get(name);
 			let button=document.createElement('button');
-			button.dataset.control='open-view';
-			button.dataset.view=view.Name;
+			(button.dataset).control='open-view';
+			(button.dataset).view=view.Name;
 			button.textContent=this.Text(view.TitleKey);
 			return button;
 		}));
 	};
 
 	_['public'].HandleClick=function (event) {
-		let target=event.target.closest?.('[data-control]');
-		if ((null==target)||(true!==_(this).m_root.contains(target))) {
+		let target=(event.target).closest?.('[data-control]');
+		if ((null==target)||(true!==(_(this).m_root).contains(target))) {
 			return;
 		}
-		if (target.dataset.control==='debug-window') {
-			_(this).m_diagnostics.Toggle();
+		if ((target.dataset).control==='debug-window') {
+			(_(this).m_diagnostics).Toggle();
 		}
-		else if (target.dataset.control==='open-view') {
-			this.OpenView(target.dataset.view);
+		else if ((target.dataset).control==='open-view') {
+			this.OpenView((target.dataset).view);
 		}
 	};
 
 	_['public'].ArrangeModals=function (view) {
-		let $this=_(this);
-		let rect=$this.m_root.getBoundingClientRect();
-		let header=$this.m_root.querySelector('header').offsetHeight;
-		let views=$this.m_views;
+		let rect=(_(this).m_root).getBoundingClientRect();
+		let header=(_(this).m_root).querySelector('header').offsetHeight;
+		let views=_(this).m_views;
 		for (let index=0; index<views.length; index++) {
 			let current=views[index];
-			if (undefined!==view) {
-				if (view!==current) {
-					continue;
-				}
+			let targetView=undefined===view?current:view;
+			if (targetView!==current) {
+				continue;
 			}
-			let width=Math.max(current.constructor.MinimumWidth, Math.round(rect.width*0.58));
-			let height=Math.max(272, Math.round(rect.height-header));
-			let x=rect.left+Math.max(0, (rect.width-width)/2)+index*28;
-			let y=rect.top+header+index*28;
 			if (views.length===2) {
-				let first=views[0];
-				let weight=first.constructor.Weight+views[1].constructor.Weight;
-				if (rect.width<=760) {
-					width=Math.max(current.constructor.MinimumWidth, rect.width);
-					height=Math.max(272, Math.round((rect.height-header)*current.constructor.Weight/weight));
-					x=rect.left;
-					y=rect.top+header+(index===0?0:Math.max(272, Math.round((rect.height-header)*first.constructor.Weight/weight)));
-				}
-				else {
-					width=Math.max(current.constructor.MinimumWidth, Math.round(rect.width*current.constructor.Weight/weight));
-					x=rect.left+(index===0?0:Math.max(first.constructor.MinimumWidth, Math.round(rect.width*first.constructor.Weight/weight)));
-					y=rect.top+header;
-				}
+				_(this).PositionPairedModal(current, index, views, rect, header);
 			}
-			current.Modal.SetBounds(x, y, width, height);
+			else {
+				_(this).PositionModal(current, index, rect, header);
+			}
 		}
+	};
+
+	_['protected'].PositionModal=function (view, index, rect, header) {
+		let width=Math.max((view.constructor).MinimumWidth, Math.round(rect.width*0.58));
+		let height=Math.max(272, Math.round(rect.height-header));
+		let x=rect.left+Math.max(0, (rect.width-width)/2)+index*28;
+		let y=rect.top+header+index*28;
+		(view.Modal).SetBounds(x, y, width, height);
+	};
+
+	_['protected'].PositionPairedModal=function (view, index, views, rect, header) {
+		let first=views[0];
+		let weight=(first.constructor).Weight+((views[1]).constructor).Weight;
+		let height=Math.max(272, Math.round(rect.height-header));
+		if (rect.width<=760) {
+			let width=Math.max((view.constructor).MinimumWidth, rect.width);
+			height=Math.max(272, Math.round((rect.height-header)*(view.constructor).Weight/weight));
+			let y=rect.top+header+(index===0?0:Math.max(272, Math.round((rect.height-header)*(first.constructor).Weight/weight)));
+			(view.Modal).SetBounds(rect.left, y, width, height);
+			return;
+		}
+		let width=Math.max((view.constructor).MinimumWidth, Math.round(rect.width*(view.constructor).Weight/weight));
+		let x=rect.left+(index===0?0:Math.max((first.constructor).MinimumWidth, Math.round(rect.width*(first.constructor).Weight/weight)));
+		(view.Modal).SetBounds(x, rect.top+header, width, height);
 	};
 
 	_['public'].Dispose=function () {
@@ -323,13 +353,13 @@ var Workspace=Function.extend(Object, function () {
 		for (let view of [...$this.m_views]) {
 			this.CloseView(view);
 		}
-		for (let url of $this.m_urls.values()) {
+		for (let url of ($this.m_urls).values()) {
 			URL.revokeObjectURL(url);
 		}
-		$this.m_urls.clear();
+		($this.m_urls).clear();
 		if (null!==$this.m_root) {
-			$this.m_root.onclick=null;
-			$this.m_root.remove();
+			($this.m_root).onclick=null;
+			($this.m_root).remove();
 			$this.m_root=null;
 		}
 	};

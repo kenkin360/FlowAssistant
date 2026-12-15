@@ -25,7 +25,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		$this.m_lastMessages=null;
 		if (null!=$this.m_root) {
 			this.Subscribe();
-			this.Update(this.Workspace, (key) => this.Workspace.Text(key), this.Workspace.GetLocale());
+			this.Update(this.Workspace, (key) => (this.Workspace).Text(key), (this.Workspace).GetLocale());
 		}
 	};
 
@@ -34,15 +34,13 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null===this.Conversation) {
 			return;
 		}
-		_(this).m_unsubscribe=this.Conversation.Subscribe(() => {
-			this.Workspace.ReleaseUrls();
-			this.Update(this.Workspace, (key) => this.Workspace.Text(key), this.Workspace.GetLocale());
+		_(this).m_unsubscribe=(this.Conversation).Subscribe(() => {
+			(this.Workspace).ReleaseUrls();
+			this.Update(this.Workspace, (key) => (this.Workspace).Text(key), (this.Workspace).GetLocale());
 		});
 	};
 
-	'@@override'
-	_['public'].GetLayout=function () {
-		return String.raw`
+	Dialogue.Layout=String.raw`
 <style>
 .ca-app .ca-right{width:100%;height:100%;min-width:0;display:flex;flex-direction:column;min-height:0}
 .ca-app .ca-messages{flex:1;min-height:0;overflow:auto;padding:14px}
@@ -68,6 +66,10 @@ var Dialogue=Function.extend(ViewBase, function () {
 </style>
 <section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
 `;
+
+	'@@override'
+	_['public'].GetLayout=function () {
+		return Dialogue.Layout;
 	};
 
 	_['public'].GetInput=function () {
@@ -80,34 +82,34 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Submit=function () {
-		return this.Conversation?.Receive('external', this.GetInput())??null;
+		return (this.Conversation)?.Receive('external', this.GetInput())??null;
 	};
 
 	'@@override'
 	_['public'].HandleClick=function (event, workspace) {
-		let target=event.target.closest?.('[data-control]');
-		if ((null==target)||(true!==_(this).m_root?.contains(target))) {
+		let target=(event.target).closest?.('[data-control]');
+		if ((null==target)||(true!==(_(this).m_root)?.contains(target))) {
 			return;
 		}
-		if (target.dataset.control==='copy-message') {
-			let message=(this.Conversation?.GetMessages()??[]).find((entry) => entry.Id===target.dataset.messageId);
+		if ((target.dataset).control==='copy-message') {
+			let message=((this.Conversation)?.GetMessages()??[]).find((entry) => entry.Id===(target.dataset).messageId);
 			if (null!=message) {
 				return this.CopyText(message.Text);
 			}
 			return;
 		}
-		if (target.dataset.control==='send') {
+		if ((target.dataset).control==='send') {
 			return this.Submit();
 		}
-		if (target.dataset.control==='stop') {
-			this.Conversation?.Stop();
+		if ((target.dataset).control==='stop') {
+			(this.Conversation)?.Stop();
 		}
 	};
 
 	_['public'].CopyText=async function (value) {
-		if (undefined!==navigator.clipboard?.writeText) {
+		if (undefined!==(navigator.clipboard)?.writeText) {
 			try {
-				await navigator.clipboard.writeText(value);
+				await (navigator.clipboard).writeText(value);
 				return;
 			}
 			catch (error) {
@@ -116,9 +118,9 @@ var Dialogue=Function.extend(ViewBase, function () {
 		}
 		let input=document.createElement('textarea');
 		input.value=value;
-		input.style.position='fixed';
-		input.style.opacity='0';
-		document.body.appendChild(input);
+		(input.style).position='fixed';
+		(input.style).opacity='0';
+		(document.body).appendChild(input);
 		try {
 			input.select();
 			if (false===document.execCommand('copy')) {
@@ -145,77 +147,105 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null==$this.m_root) {
 			return;
 		}
-		let send=$this.m_root.querySelector('[data-control="send"]');
-		new HtmlNode(send).SetText(text('send'));
-		send.disabled=null===this.Conversation;
-		let stop=$this.m_root.querySelector('[data-control="stop"]');
-		if (null!=stop) {
-			stop.hidden=!(this.Conversation?.IsConsulting()??false); stop.textContent=text('stop');
-		}
-		let messages=this.Conversation?.GetMessages()??[];
-		let consulting=this.Conversation?.IsConsulting()??false;
+		_(this).UpdateControls(this, text);
+		let messages=(this.Conversation)?.GetMessages()??[];
+		let consulting=(this.Conversation)?.IsConsulting()??false;
 		let list=this.Node('message-list');
 		if (null==list) {
-			$this.m_lastNode=null; return;
+			$this.m_lastNode=null;
+			return;
 		}
 		if (false===((messages!==$this.m_lastMessages)||(consulting!==$this.m_lastConsulting)||(list!==$this.m_lastNode)||(locale!==$this.m_lastLocale))) {
 			return;
 		}
-		let items=messages.map((message) => {
-			let item=document.createElement('div');
-			item.className=`ca-message ca-${message.Sender}`;
-			let header=document.createElement('div');
-			header.className='ca-message-header';
-			let time=document.createElement('small');
-			time.textContent=`${'external'===message.Sender?text('you'):text('agent')} · ${message.Timestamp?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
-			header.appendChild(time);
-			let copy=document.createElement('button');
-			copy.type='button';
-			copy.className='ca-message-copy';
-			copy.dataset.control='copy-message';
-			copy.dataset.messageId=message.Id;
-			copy.textContent=text('copy');
-			header.appendChild(copy);
-			item.appendChild(header);
-			let source=((message.Attachment instanceof Media.Image)||(message.Attachment instanceof Media.Video))?workspace.GetUrl(message.Attachment):null;
-			if (source!==null) {
-				let preview=document.createElement(message.Attachment instanceof Media.Video?'video':'img');
-				if (message.Attachment instanceof Media.Video) {
-					preview.controls=true;
-					preview.playsInline=true;
-					preview.preload='metadata';
-				}
-				preview.src=source;
-				if (message.Attachment instanceof Media.Image) {
-					preview.alt='Media result';
-				}
-				preview.addEventListener(message.Attachment instanceof Media.Video?'loadedmetadata':'load', () => {
-					let area=list.closest('.ca-messages');
-					if (null!=area) {
-						area.scrollTop=area.scrollHeight;
-					}
-				});
-				item.appendChild(preview);
-			}
-			let body=document.createElement('div');
-			body.className='ca-message-text';
-			body.textContent=message.Text;
-			item.appendChild(body);
-			return item;
-		});
+		let items=messages.map((message) => _(this).CreateMessage(message, text, workspace, list));
 		if (true===consulting?messages.at(-1)?.Sender==='external':false) {
-			let thinking=document.createElement('div');
-			thinking.className='ca-thinking';
-			thinking.setAttribute('role', 'status');
-			thinking.setAttribute('aria-live', 'polite');
-			thinking.textContent=text('thinking');
-			items.push(thinking);
+			items.push(_(this).CreateThinking(text));
 		}
 		list.replaceChildren(...items);
 		$this.m_lastMessages=messages;
 		$this.m_lastNode=list;
 		$this.m_lastConsulting=consulting;
 		$this.m_lastLocale=locale;
+		_(this).ScrollToBottom(list);
+	};
+
+	_['protected'].UpdateControls=function (dialogue, text) {
+		let root=_(this).m_root;
+		let send=root.querySelector('[data-control="send"]');
+		(new HtmlNode(send)).SetText(text('send'));
+		send.disabled=null===dialogue.Conversation;
+		let stop=root.querySelector('[data-control="stop"]');
+		if (null!=stop) {
+			stop.hidden=!((dialogue.Conversation)?.IsConsulting()??false);
+			stop.textContent=text('stop');
+		}
+	};
+
+	_['protected'].CreateMessage=function (message, text, workspace, list) {
+		let item=document.createElement('div');
+		item.className=`ca-message ca-${message.Sender}`;
+		item.appendChild(_(this).CreateMessageHeader(message, text));
+		let preview=_(this).CreatePreview(message, workspace, list);
+		if (null!==preview) {
+			item.appendChild(preview);
+		}
+		let body=document.createElement('div');
+		body.className='ca-message-text';
+		body.textContent=message.Text;
+		item.appendChild(body);
+		return item;
+	};
+
+	_['protected'].CreateMessageHeader=function (message, text) {
+		let header=document.createElement('div');
+		header.className='ca-message-header';
+		let time=document.createElement('small');
+		time.textContent=`${'external'===message.Sender?text('you'):text('agent')} · ${(message.Timestamp)?.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})??''}`;
+		header.appendChild(time);
+		let copy=document.createElement('button');
+		copy.type='button';
+		copy.className='ca-message-copy';
+		(copy.dataset).control='copy-message';
+		(copy.dataset).messageId=message.Id;
+		copy.textContent=text('copy');
+		header.appendChild(copy);
+		return header;
+	};
+
+	_['protected'].CreatePreview=function (message, workspace, list) {
+		let attachment=message.Attachment;
+		if (false===((attachment instanceof Media.Image)||(attachment instanceof Media.Video))) {
+			return null;
+		}
+		let source=workspace.GetUrl(attachment);
+		if (null===source) {
+			return null;
+		}
+		let preview=document.createElement(attachment instanceof Media.Video?'video':'img');
+		if (attachment instanceof Media.Video) {
+			preview.controls=true;
+			preview.playsInline=true;
+			preview.preload='metadata';
+		}
+		preview.src=source;
+		if (attachment instanceof Media.Image) {
+			preview.alt='Media result';
+		}
+		preview.addEventListener(attachment instanceof Media.Video?'loadedmetadata':'load', () => _(this).ScrollToBottom(list));
+		return preview;
+	};
+
+	_['protected'].CreateThinking=function (text) {
+		let thinking=document.createElement('div');
+		thinking.className='ca-thinking';
+		thinking.setAttribute('role', 'status');
+		thinking.setAttribute('aria-live', 'polite');
+		thinking.textContent=text('thinking');
+		return thinking;
+	};
+
+	_['protected'].ScrollToBottom=function (list) {
 		let area=list.closest('.ca-messages');
 		if (null!=area) {
 			area.scrollTop=area.scrollHeight;

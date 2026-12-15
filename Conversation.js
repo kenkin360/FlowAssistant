@@ -20,11 +20,11 @@ var Conversation=Function.extend(Object, function () {
 	}
 
 	_['public'].AddParticipant=function (participant) {
-		_(this).m_participants.add(participant);
+		(_(this).m_participants).add(participant);
 	};
 
 	_['public'].GetParticipant=function () {
-		return _(this).m_participants.values().next().value;
+		return (_(this).m_participants).values().next().value;
 	};
 
 	_['public'].GetMessages=function () {
@@ -39,57 +39,72 @@ var Conversation=Function.extend(Object, function () {
 		if (null!=args?.TargetId) {
 			$this.m_invokeUi('Workspace.SelectTarget', args.TargetId, this);
 		}
-		let artwork=this.TargetArtwork;
-		if (true===artwork?.IsDisposed()) {
-			artwork=null;
-			this.TargetArtwork=null;
-			this.IsTargetPinned=false;
-		}
+		let artwork=_(this).GetLiveArtwork(this);
 		let selected=artwork?.GetActiveMedia()??null;
 		let image=selected instanceof Media.Image?await artwork.GetLegacyMedia(selected):null;
 		let current=previous??artwork?.GetCurrentMedia()??null;
 		let imageService=$this.m_getImageService();
-		let media=current instanceof Media?current:imageService.GetAttachment(current);
-		let artifact=current;
-		if (media===selected) {
-			artifact=image;
-		}
-		else if (null!=media) {
-			artifact=null!=artwork?await artwork.GetLegacyMedia(media):media;
-		}
+		let artifact=await _(this).GetArtifact(current, selected, image, artwork, imageService);
 		let input={image, artifact};
-		let value;
-		if (name==='ImageService.Generate') {
-			value=await imageService.Generate(args, selected);
-		}
-		else if (name==='VideoService.Generate') {
-			value=await $this.m_getVideoService().Generate(args, selected);
-		}
-		else if (true===name.startsWith('Conversation.')) {
-			let method=name.split('.')[1];
-			value=await this[method].call(this, args, input);
-		}
-		else if (true===name.startsWith('Modules.')) {
-			let method=name.split('.')[1];
-			value=await $this.m_modules[method].call($this.m_modules, args, input);
-		}
-		else {
-			value=await $this.m_modules.InvokeAsync(name, args, input);
-		}
+		let value=await _(this).InvokeFeature(this, name, args, selected, input, imageService);
 		value=await imageService.CompleteInvocation(value, input, name);
 		if (true===$this.m_disposed) {
 			return null;
 		}
-		let attachment=imageService.GetAttachment(value);
-		if (null!=attachment) {
-			if (null===artwork) {
-				artwork=$this.m_createArtwork();
-				this.TargetArtwork=artwork;
-				$this.m_invokeUi('Workspace.ShowArtwork', artwork, this);
-			}
-			artwork.Add(attachment);
-		}
+		_(this).AttachResult(this, value, artwork, imageService);
 		return value;
+	};
+
+	_['protected'].GetLiveArtwork=function (conversation) {
+		let artwork=conversation.TargetArtwork;
+		if (true===artwork?.IsDisposed()) {
+			conversation.TargetArtwork=null;
+			conversation.IsTargetPinned=false;
+			return null;
+		}
+		return artwork;
+	};
+
+	_['protected'].GetArtifact=async function (current, selected, image, artwork, imageService) {
+		let media=current instanceof Media?current:imageService.GetAttachment(current);
+		if (media===selected) {
+			return image;
+		}
+		if (null!=media) {
+			return null!=artwork?await artwork.GetLegacyMedia(media):media;
+		}
+		return current;
+	};
+
+	_['protected'].InvokeFeature=async function (conversation, name, args, selected, input, imageService) {
+		if (name==='ImageService.Generate') {
+			return await imageService.Generate(args, selected);
+		}
+		if (name==='VideoService.Generate') {
+			return await (_(this).m_getVideoService()).Generate(args, selected);
+		}
+		if (true===name.startsWith('Conversation.')) {
+			let method=name.split('.')[1];
+			return await (conversation[method]).call(conversation, args, input);
+		}
+		if (true===name.startsWith('Modules.')) {
+			let method=name.split('.')[1];
+			return await ((_(this).m_modules)[method]).call(_(this).m_modules, args, input);
+		}
+		return await (_(this).m_modules).InvokeAsync(name, args, input);
+	};
+
+	_['protected'].AttachResult=function (conversation, value, artwork, imageService) {
+		let attachment=imageService.GetAttachment(value);
+		if (null==attachment) {
+			return;
+		}
+		if (null===artwork) {
+			artwork=_(this).m_createArtwork();
+			conversation.TargetArtwork=artwork;
+			_(this).m_invokeUi('Workspace.ShowArtwork', artwork, conversation);
+		}
+		artwork.Add(attachment);
 	};
 
 	_['protected'].Add=function (sender, text, attachment) {
@@ -99,26 +114,26 @@ var Conversation=Function.extend(Object, function () {
 	};
 
 	_['public'].Clear=function () {
-		let count=_(this).m_messages.length;
+		let count=(_(this).m_messages).length;
 		_(this).m_messages=[];
 		_(this).Notify();
 		return count;
 	};
 
 	_['public'].IsConsulting=function () {
-		return _(this).m_turns.size>0;
+		return (_(this).m_turns).size>0;
 	};
 
 	_['public'].Subscribe=function (listener) {
 		let $this=_(this);
-		$this.m_listeners.add(listener);
+		($this.m_listeners).add(listener);
 		try {
 			listener();
 		}
 		catch (error) {
 			ThrowHelper.Report(error, 'Subscriber failed:');
 		}
-		return () => $this.m_listeners.delete(listener);
+		return () => ($this.m_listeners).delete(listener);
 	};
 
 	_['protected'].Notify=function () {
@@ -156,30 +171,31 @@ var Conversation=Function.extend(Object, function () {
 	_['public'].Stop=function (participant) {
 		let turns=_(this).m_turns;
 		if (null!=participant) {
-			for (let turn of turns.get(participant)??[]) {
-				turn.abort();
-			}
-			turns.delete(participant);
-			_(this).m_waiting.delete(participant);
+			_(this).StopParticipant(participant);
 		}
 		else {
-			for (let pending of turns.values()) {
-				for (let turn of pending) {
-					turn.abort();
-				}
+			for (let recipient of turns.keys()) {
+				_(this).StopParticipant(recipient);
 			}
-			turns.clear();
-			_(this).m_waiting.clear();
+			(_(this).m_waiting).clear();
 		}
 		_(this).Notify();
+	};
+
+	_['protected'].StopParticipant=function (participant) {
+		for (let turn of (_(this).m_turns).get(participant)??[]) {
+			turn.abort();
+		}
+		(_(this).m_turns).delete(participant);
+		(_(this).m_waiting).delete(participant);
 	};
 
 	_['public'].Dispose=function () {
 		this.Stop();
 		let $this=_(this);
 		$this.m_disposed=true;
-		$this.m_participants.clear();
-		$this.m_listeners.clear();
+		($this.m_participants).clear();
+		($this.m_listeners).clear();
 		$this.m_messages=[];
 		this.TargetArtwork=null;
 		this.IsTargetPinned=false;
@@ -196,40 +212,50 @@ var Conversation=Function.extend(Object, function () {
 			return Promise.resolve();
 		}
 		let turn=new AbortController();
-		let turns=$this.m_turns.get(recipient);
+		let turns=($this.m_turns).get(recipient);
 		if (null==turns) {
-			turns=new Set(); $this.m_turns.set(recipient, turns);
+			turns=new Set();
+			($this.m_turns).set(recipient, turns);
 		}
 		turns.add(turn);
 		let received=this.Publish(sender, message, attachment);
-		let previous=$this.m_waiting.get(recipient)??Promise.resolve();
-		let work=previous.then(async () => {
-			await $this.m_ready;
-			if (true===turn.signal.aborted) {
-				return;
-			}
-			let history=this.GetMessages();
-			let index=history.indexOf(received);
-			let messages=index<0?history:history.filter((entry, position) => (position<=index)||(entry.Sender===recipient.Name));
-			await recipient.Process(received, messages, turn, (response, resultAttachment) => _(this).PublishResponse(recipient, response, resultAttachment));
-		}).catch((error) => {
-			if (false===turn.signal.aborted) {
-				ThrowHelper.Report(error, 'Conversation error:');
-			}
-		}).finally(() => {
-			turns.delete(turn);
-			if (0===turns.size) {
-				if ($this.m_turns.get(recipient)===turns) {
-					$this.m_turns.delete(recipient);
-				}
-			}
-			if ($this.m_waiting.get(recipient)===work) {
-				$this.m_waiting.delete(recipient);
-			}
-			$this.Notify();
-		});
-		$this.m_waiting.set(recipient, work);
+		let previous=($this.m_waiting).get(recipient)??Promise.resolve();
+		let work=previous.then(() => _(this).ProcessTurn(recipient, received, turn))
+			.catch((error) => _(this).ReportTurnError(error, turn))
+			.finally(() => _(this).CompleteTurn(recipient, turn, turns, work));
+		($this.m_waiting).set(recipient, work);
 		return work;
+	};
+
+	_['protected'].ProcessTurn=async function (recipient, received, turn) {
+		await _(this).m_ready;
+		if (true===(turn.signal).aborted) {
+			return;
+		}
+		let history=this.GetMessages();
+		let index=history.indexOf(received);
+		let messages=index<0?history:history.filter((entry, position) => (position<=index)||(entry.Sender===recipient.Name));
+		await recipient.Process(received, messages, turn, (response, resultAttachment) => _(this).PublishResponse(recipient, response, resultAttachment));
+	};
+
+	_['protected'].ReportTurnError=function (error, turn) {
+		if (false===(turn.signal).aborted) {
+			ThrowHelper.Report(error, 'Conversation error:');
+		}
+	};
+
+	_['protected'].CompleteTurn=function (recipient, turn, turns, work) {
+		let $this=_(this);
+		turns.delete(turn);
+		if (0===turns.size) {
+			if (($this.m_turns).get(recipient)===turns) {
+				($this.m_turns).delete(recipient);
+			}
+		}
+		if (($this.m_waiting).get(recipient)===work) {
+			($this.m_waiting).delete(recipient);
+		}
+		$this.Notify();
 	};
 
 	_['public'].Start=function (language) {
@@ -249,17 +275,21 @@ var Conversation=Function.extend(Object, function () {
 			let previous=this.GetMessages().length;
 			await participant.Start(language, null
 				, (response) => _(this).PublishResponse(participant, response)
-				, (response, result) => {
-					if (0===previous) {
-						if (false===this.GetMessages().slice(previous).some((entry) => entry.Sender!==participant.Name)) {
-							_(this).PublishResponse(participant, response, result);
-						}
-					}
-				});
+				, (response, result) => _(this).PublishInitialResponse(participant, response, result, previous));
 		}
 		catch (error) {
 			ThrowHelper.Report(error, 'Conversation error:');
 		}
+	};
+
+	_['protected'].PublishInitialResponse=function (participant, response, result, previous) {
+		if (0!==previous) {
+			return;
+		}
+		if (true===this.GetMessages().slice(previous).some((entry) => entry.Sender!==participant.Name)) {
+			return;
+		}
+		_(this).PublishResponse(participant, response, result);
 	};
 
 	_['public'].ReportResult=function (participant, event, value) {
@@ -267,14 +297,14 @@ var Conversation=Function.extend(Object, function () {
 		if (true===$this.m_disposed) {
 			return;
 		}
-		let previous=$this.m_waiting.get(participant)??Promise.resolve();
+		let previous=($this.m_waiting).get(participant)??Promise.resolve();
 		let work=previous.then(() => $this.m_ready).then(() => $this.ProcessNotification(participant, event, value))
 			.catch((error) => ThrowHelper.Report(error, 'Conversation error:')).finally(() => {
-				if ($this.m_waiting.get(participant)===work) {
-					$this.m_waiting.delete(participant);
+				if (($this.m_waiting).get(participant)===work) {
+					($this.m_waiting).delete(participant);
 				}
 			});
-		$this.m_waiting.set(participant, work);
+		($this.m_waiting).set(participant, work);
 	};
 
 	_['protected'].ProcessNotification=async function (participant, event, value) {
