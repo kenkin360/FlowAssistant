@@ -33,13 +33,13 @@ var Debugger=Function.extend(Object, function () {
 
 	_['public'].Record=function (level, args, uncaught) {
 		let $this=_(this);
-		$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${args.map((value) => this.Format(value)).join(' ')}`);
+		($this.m_entries).push(`[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${args.map((value) => this.Format(value)).join(' ')}`);
 		for (let listener of $this.m_listeners) {
 			try {
 				listener(true===uncaught);
 			}
 			catch (error) {
-				$this.m_entries.push(`[${new Date().toLocaleTimeString()}] ERROR ${this.Format(error)}`);
+				($this.m_entries).push(`[${new Date().toLocaleTimeString()}] ERROR ${this.Format(error)}`);
 			}
 		}
 	};
@@ -65,8 +65,8 @@ var Debugger=Function.extend(Object, function () {
 	};
 
 	_['public'].Subscribe=function (listener) {
-		_(this).m_listeners.add(listener);
-		return () => _(this).m_listeners.delete(listener);
+		(_(this).m_listeners).add(listener);
+		return () => (_(this).m_listeners).delete(listener);
 	};
 
 	_['protected'].m_entries=null;

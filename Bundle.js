@@ -6,37 +6,41 @@ var Bundle=Function.extend(Function, function () {
 		_['base'].apply(this, arguments);
 	}
 
-	Bundle.HandleGlobalQuirks=async function(name){
-		if(globalThis[name] instanceof Promise){
-			globalThis[name]=await globalThis[name];
+	Bundle.HandleGlobalQuirks=async function (name, modules) {
+		if (globalThis[name] instanceof Promise) {
+			modules.Register(name, await globalThis[name]);
 		}
 	};
 
 	Bundle.LoadAsync=async function (modules, onProgress) {
 		let loaded={};
-		let total=Bundle.Config.length+2;
+		let total=(Bundle.Config).length+2;
 		let completed=2;
-		for (let i=Bundle.Config.length; i-->0; ) {
-			let [key, url]=Bundle.Config[i];
-			let progress={Key: key, File: url.split(/[?#]/)[0].split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
+		for (let i=(Bundle.Config).length; i-->0; ) {
+			let [key, url]=(Bundle.Config)[i];
+			let progress={Key: key, File: (url.split(/[?#]/)[0]).split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
 			onProgress?.(progress);
 			try {
 				await modules.InstallAsync({name:key, source:url});
+				await Bundle.HandleGlobalQuirks(key, modules);
 				let value=modules.Get(key);
 				loaded[key]=value;
-				await Bundle.HandleGlobalQuirks(key);
 				completed++;
 				onProgress?.({...progress, Completed: completed, Value: value});
 			}
 			catch (error) {
 				onProgress?.({...progress, Error: error});
-				if (typeof ThrowHelper==='undefined') {
-					throw error;
-				}
-				ThrowHelper.Throw(error);
+				Bundle.ThrowLoadError(error);
 			}
 		}
 		return loaded;
+	};
+
+	Bundle.ThrowLoadError=function (error) {
+		if (typeof ThrowHelper==='undefined') {
+			throw error;
+		}
+		ThrowHelper.Throw(error);
 	};
 
 	Bundle.SourceUrl=function (path) {
