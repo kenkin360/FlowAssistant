@@ -2,16 +2,10 @@ var Dialogue=Function.extend(ViewBase, function () {
 	var _=this(Dialogue);
 	Dialogue=_[Dialogue];
 
-	function Dialogue(workspace) {
+	function Dialogue(workspace, conversation) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
-		this.Conversation=new Conversation();
-		this.TargetId=null;
-		$this.m_assistant=new Assistant(
-			(name, args, previous) => workspace.Invoke(name, args, previous, this)
-			, (attachment) => workspace.ImageService.GetRequestOptions(attachment)
-			, (value) => workspace.ImageService.GetAttachment(value));
-		this.Conversation.AddParticipant($this.m_assistant);
+		this.Conversation=conversation??null;
 		$this.m_lastMessages=null;
 		$this.m_lastNode=null;
 		$this.m_lastConsulting=null;
@@ -23,21 +17,27 @@ var Dialogue=Function.extend(ViewBase, function () {
 	Dialogue.MinimumWidth=340;
 	Dialogue.Weight=0.42;
 
-	_['public'].GetAssistant=function () {
-		return _(this).m_assistant;
+	_['public'].Attach=function (conversation) {
+		let $this=_(this);
+		$this.m_unsubscribe?.();
+		$this.m_unsubscribe=null;
+		this.Conversation=conversation;
+		$this.m_lastMessages=null;
+		if (null!=$this.m_root) {
+			this.Subscribe();
+			this.Update(this.Workspace, (key) => this.Workspace.Text(key), this.Workspace.GetLocale());
+		}
 	};
 
 	'@@override'
 	_['public'].Subscribe=function () {
+		if (null===this.Conversation) {
+			return;
+		}
 		_(this).m_unsubscribe=this.Conversation.Subscribe(() => {
 			this.Workspace.ReleaseUrls();
 			this.Update(this.Workspace, (key) => this.Workspace.Text(key), this.Workspace.GetLocale());
 		});
-	};
-
-	'@@override'
-	_['public'].Dispose=function () {
-		this.Conversation.Stop();
 	};
 
 	'@@override'
@@ -80,7 +80,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Submit=function () {
-		return this.Conversation.Receive('external', this.GetInput());
+		return this.Conversation?.Receive('external', this.GetInput())??null;
 	};
 
 	'@@override'
@@ -90,7 +90,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			return;
 		}
 		if (target.dataset.control==='copy-message') {
-			let message=this.Conversation.GetMessages().find((entry) => entry.Id===target.dataset.messageId);
+			let message=(this.Conversation?.GetMessages()??[]).find((entry) => entry.Id===target.dataset.messageId);
 			if (null!=message) {
 				return this.CopyText(message.Text);
 			}
@@ -100,7 +100,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			return this.Submit();
 		}
 		if (target.dataset.control==='stop') {
-			this.Conversation.Stop();
+			this.Conversation?.Stop();
 		}
 	};
 
@@ -145,13 +145,15 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if (null==$this.m_root) {
 			return;
 		}
-		new HtmlNode($this.m_root.querySelector('[data-control="send"]')).SetText(text('send'));
+		let send=$this.m_root.querySelector('[data-control="send"]');
+		new HtmlNode(send).SetText(text('send'));
+		send.disabled=null===this.Conversation;
 		let stop=$this.m_root.querySelector('[data-control="stop"]');
 		if (null!=stop) {
-			stop.hidden=!this.Conversation.IsConsulting(); stop.textContent=text('stop');
+			stop.hidden=!(this.Conversation?.IsConsulting()??false); stop.textContent=text('stop');
 		}
-		let messages=this.Conversation.GetMessages();
-		let consulting=this.Conversation.IsConsulting();
+		let messages=this.Conversation?.GetMessages()??[];
+		let consulting=this.Conversation?.IsConsulting()??false;
 		let list=this.Node('message-list');
 		if (null==list) {
 			$this.m_lastNode=null; return;
@@ -221,9 +223,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 	};
 
 	_['public'].Conversation=null;
-	_['public'].TargetId=null;
 
-	_['protected'].m_assistant=null;
 	_['protected'].m_lastMessages=null;
 	_['protected'].m_lastNode=null;
 	_['protected'].m_lastConsulting=null;

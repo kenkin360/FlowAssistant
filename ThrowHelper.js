@@ -20,6 +20,6 @@ var ThrowHelper=Function.extend(Function, function () {
 			}
 			reported.add(error);
 		}
-		Diagnostics.Capture.Record('error', undefined===description?[error]:[description, error]);
+		Diagnostics.Debugger.Record('error', undefined===description?[error]:[description, error]);
 	};
 });

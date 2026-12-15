@@ -1,8 +1,8 @@
-var Capture=Function.extend(Object, function () {
-	var _=this(Capture);
-	Capture=_[Capture];
+var Debugger=Function.extend(Object, function () {
+	var _=this(Debugger);
+	Debugger=_[Debugger];
 
-	function Capture() {
+	function Debugger() {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_entries=[];

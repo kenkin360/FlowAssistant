@@ -2,9 +2,9 @@ var Editor=Function.extend(ViewBase, function () {
 	var _=this(Editor);
 	Editor=_[Editor];
 
-	function Editor(workspace) {
+	function Editor(workspace, artwork) {
 		_['base'].apply(this, arguments);
-		this.Artwork=new Artwork();
+		this.Artwork=artwork??null;
 		_(this).m_lastHistory=null;
 		_(this).m_lastHistoryNode=null;
 	}
@@ -14,8 +14,23 @@ var Editor=Function.extend(ViewBase, function () {
 	Editor.MinimumWidth=320;
 	Editor.Weight=0.58;
 
+	_['public'].Attach=function (artwork) {
+		let $this=_(this);
+		$this.m_unsubscribe?.();
+		$this.m_unsubscribe=null;
+		this.Artwork=artwork;
+		$this.m_lastHistory=null;
+		if (null!=$this.m_root) {
+			this.Subscribe();
+			this.Update(this.Workspace, (key) => this.Workspace.Text(key));
+		}
+	};
+
 	'@@override'
 	_['public'].Subscribe=function () {
+		if (null===this.Artwork) {
+			return;
+		}
 		_(this).m_unsubscribe=this.Artwork.Subscribe(() => {
 			this.Workspace.ReleaseUrls();
 			this.Update(this.Workspace, (key) => this.Workspace.Text(key));
@@ -61,9 +76,9 @@ var Editor=Function.extend(ViewBase, function () {
 			return;
 		}
 		let controls=Object.assign(Object.create(null), {
-			select: () => workspace.SelectImage(this)
-			, camera: () => workspace.CaptureImage(this)
-			, download: () => workspace.DownloadMedia(this)
+			select: () => workspace.EnsureArtwork(this).SelectImage()
+			, camera: () => workspace.EnsureArtwork(this).CaptureImage()
+			, download: () => this.Artwork?.Download()
 		});
 		await controls[target.dataset.control]?.();
 	};
@@ -78,7 +93,8 @@ var Editor=Function.extend(ViewBase, function () {
 		let video=node('video');
 		let image=picture.GetElement();
 		let movie=video.GetElement();
-		let selected=this.Artwork.GetActiveMedia();
+		let selected=this.Artwork?.GetActiveMedia()??null;
+		let mediaHistory=this.Artwork?.History??[];
 		let showImage=selected instanceof Media.Image?null!=selected.Data:false;
 		let showVideo=selected instanceof Media.Video?null!=selected.Data:false;
 		if (true===showImage?null!=image:false) {
@@ -118,8 +134,8 @@ var Editor=Function.extend(ViewBase, function () {
 		node('image-ratio').SetText(dimensions);
 		let history=this.Node('history');
 		let $this=_(this);
-		if (null!=history?((this.Artwork.History!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
-			history.replaceChildren(...this.Artwork.History.map((media) => {
+		if (null!=history?((mediaHistory!==$this.m_lastHistory)||(history!==$this.m_lastHistoryNode)):false) {
+			history.replaceChildren(...mediaHistory.map((media) => {
 				let button=document.createElement('button');
 				button.dataset.version=media.Id;
 				button.title=media.Title??'Media';
@@ -155,7 +171,7 @@ var Editor=Function.extend(ViewBase, function () {
 				}
 				return button;
 			}));
-			$this.m_lastHistory=this.Artwork.History;
+			$this.m_lastHistory=mediaHistory;
 			$this.m_lastHistoryNode=history;
 		}
 		if (null!=history) {
@@ -163,7 +179,7 @@ var Editor=Function.extend(ViewBase, function () {
 				button.classList.toggle('ca-selected', button.dataset.version===selected?.Id);
 			}
 		}
-		node('history-count').SetText(this.Artwork.History.length);
+		node('history-count').SetText(mediaHistory.length);
 	};
 
 	_['public'].Artwork=null;
