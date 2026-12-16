@@ -83,15 +83,20 @@ var Conversation=Function.extend(Object, function () {
 		if (name==='VideoService.Generate') {
 			return await (_(this).m_getVideoService()).Generate(args, selected);
 		}
-		if (true===name.startsWith('Conversation.')) {
-			let method=name.split('.')[1];
-			return await (conversation[method]).call(conversation, args, input);
+		let parts=name.split('.');
+		let type=parts.at(-2);
+		let method=parts.at(-1);
+		let target=(_(this).m_modules).Get(type);
+		if (type==='Conversation') {
+			target=conversation;
 		}
-		if (true===name.startsWith('Modules.')) {
-			let method=name.split('.')[1];
-			return await ((_(this).m_modules)[method]).call(_(this).m_modules, args, input);
+		if (type==='Modules') {
+			target=_(this).m_modules;
 		}
-		return await (_(this).m_modules).InvokeAsync(name, args, input);
+		if (false===(target?.[method] instanceof Function)) {
+			ThrowHelper.Throw('Method not found: '+name);
+		}
+		return await target[method](args, input);
 	};
 
 	_['protected'].AttachResult=function (conversation, value, artwork, imageService) {
