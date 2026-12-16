@@ -128,7 +128,7 @@ var App=Function.extend(React.Component, function () {
 		$this.m_modules=(resource.GetValue()).Default;
 		$this.m_progress={File:'Modules.js', Completed:1, Total:0};
 		component.forceUpdate();
-		await ($this.m_modules).InstallAsync({name:'Bundle', source:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
+		await ($this.m_modules).LoadAsync({name:'Bundle', source:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
 		let bundle=($this.m_modules).Get('Bundle');
 		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
 		component.forceUpdate();

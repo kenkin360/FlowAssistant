@@ -21,7 +21,7 @@ var Bundle=Function.extend(Function, function () {
 			let progress={Key: key, File: (url.split(/[?#]/)[0]).split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
 			onProgress?.(progress);
 			try {
-				await modules.InstallAsync({name:key, source:url});
+				await modules.LoadAsync({name:key, source:url});
 				await Bundle.HandleGlobalQuirks(key, modules);
 				let value=modules.Get(key);
 				loaded[key]=value;
