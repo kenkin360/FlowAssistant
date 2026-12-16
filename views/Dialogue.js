@@ -159,7 +159,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 			return;
 		}
 		let items=messages.map((message) => _(this).CreateMessage(message, text, workspace, list));
-		if (true===consulting?messages.at(-1)?.Sender==='external':false) {
+		if (consulting) {
 			items.push(_(this).CreateThinking(text));
 		}
 		list.replaceChildren(...items);
