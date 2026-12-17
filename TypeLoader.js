@@ -42,12 +42,6 @@ var TypeLoader=Function.extend(Object, function () {
 		return ((Resource.Module).Default).ReadAsync(_(this).GetModule(name)??name);
 	};
 
-	_['public'].InitializeAsync=async function () {
-		for (let name of ['DrawRectangle', 'Upscale', 'ExecuteScript']) {
-			await this.Install({name:name, url:Bundle.SourceUrl(`extensions/${name}.js`)});
-		}
-	};
-
 	_['public'].Install=async function (args) {
 		let name=args.name;
 		if ((name==='Resource')||(name==='TypeLoader')) {
