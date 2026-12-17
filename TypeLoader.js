@@ -18,10 +18,7 @@ var TypeLoader=Function.extend(Object, function () {
 		if (undefined!==version) {
 			return version.Resource;
 		}
-		if ((name==='Resource')||(name==='TypeLoader')) {
-			return ((Resource.Module).Default).GetInstance(name);
-		}
-		return undefined;
+		return ((Resource.Module).Default).GetInstance(name);
 	};
 
 	_['public'].Register=function (name, value) {
@@ -33,7 +30,8 @@ var TypeLoader=Function.extend(Object, function () {
 	};
 
 	_['public'].GetType=function (name) {
-		return (_(this).GetVersion(name))?.Declaration;
+		let version=_(this).GetVersion(name);
+		return undefined===version?(((Resource.Module).Default).GetInstance(name))?.GetValue():version.Declaration;
 	};
 
 	_['public'].GetNames=function () {
@@ -42,16 +40,23 @@ var TypeLoader=Function.extend(Object, function () {
 
 	_['public'].GetModules=function () {
 		let versions=_(this).m_versions;
-		return (((Resource.Module).Default).GetInstances()).filter((resource) => {
-			if (false===resource.IsLoaded()) {
+		let instances=((Resource.Module).Default).GetInstances();
+		let first=Object.create(null);
+		return instances.reverse().filter((resource) => {
+			let name=resource.GetName();
+			let version=versions.findLast((entry) => (entry.Resource).GetName()===name);
+			if (undefined!==version) {
+				if (resource!==version.Resource) {
+					return false;
+				}
+				return true===resource.IsLoaded();
+			}
+			if ((true===first[name])||(false===resource.IsLoaded())) {
 				return false;
 			}
-			let name=resource.GetName();
-			if ((name==='Resource')||(name==='TypeLoader')) {
-				return true;
-			}
-			return resource===versions.findLast((entry) => (entry.Resource).GetName()===name)?.Resource;
-		});
+			first[name]=true;
+			return true;
+		}).reverse();
 	};
 
 	_['public'].GetSourceAsync=function (name) {
@@ -94,12 +99,14 @@ var TypeLoader=Function.extend(Object, function () {
 	_['public'].Install=async function (args) {
 		let versions=_(this).m_versions;
 		if (args instanceof Version) {
+			((Resource.Module).Default).Register(args.Resource);
 			versions.push(args);
 			try {
 				await _(this).BindAsync((args.Resource).GetName());
 			}
 			catch (error) {
 				versions.pop();
+				((Resource.Module).Default).Remove(args.Resource);
 				throw error;
 			}
 			return args.Resource;
@@ -117,12 +124,14 @@ var TypeLoader=Function.extend(Object, function () {
 		if (undefined===version) {
 			return undefined;
 		}
+		((Resource.Module).Default).Remove(version.Resource);
 		try {
 			await _(this).BindAsync((version.Resource).GetName());
 			return version;
 		}
 		catch (error) {
 			(_(this).m_versions).push(version);
+			((Resource.Module).Default).Register(version.Resource);
 			throw error;
 		}
 	};
