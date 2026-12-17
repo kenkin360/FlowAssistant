@@ -2,7 +2,7 @@ var Workspace=Function.extend(Object, function () {
 	var _=this(Workspace);
 	Workspace=_[Workspace];
 
-	function Workspace(modules, diagnostics, createArtwork, createConversation) {
+	function Workspace(typeLoader, diagnostics, createArtwork, createConversation) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_root=null;
@@ -14,7 +14,7 @@ var Workspace=Function.extend(Object, function () {
 		$this.m_nextZIndex=50;
 		$this.m_createArtwork=createArtwork;
 		$this.m_createConversation=createConversation;
-		this.Modules=modules;
+		this.TypeLoader=typeLoader;
 	}
 
 	Workspace.Views=['Editor', 'Dialogue'];
@@ -44,7 +44,7 @@ var Workspace=Function.extend(Object, function () {
 		if (false===(Workspace.Views).includes(name)) {
 			return null;
 		}
-		let type=(this.Modules).Get(name);
+		let type=(this.TypeLoader).GetDeclaration(name);
 		content=_(this).ResolveContent(name, content);
 		if (null!=content) {
 			let existing=this.GetViewFor(content);
@@ -283,7 +283,7 @@ var Workspace=Function.extend(Object, function () {
 		}
 		let navigation=root.querySelector('[data-role="navigation"]');
 		navigation.replaceChildren(...(Workspace.Views).map((name) => {
-			let view=(this.Modules).Get(name);
+			let view=(this.TypeLoader).GetDeclaration(name);
 			let button=document.createElement('button');
 			(button.dataset).control='open-view';
 			(button.dataset).view=view.Name;
@@ -385,7 +385,7 @@ var Workspace=Function.extend(Object, function () {
 `;
 	};
 
-	_['public'].Modules=null;
+	_['public'].TypeLoader=null;
 
 	_['protected'].m_root=null;
 	_['protected'].m_views=null;
