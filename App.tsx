@@ -132,7 +132,8 @@ var App=Function.extend(React.Component, function () {
 		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
 		await _(component).LoadTranslation(loaded);
 		await _(component).LoadSources(loaded);
-		await bundle.PrepareSourcesAsync();
+		let sources=['DrawRectangle', 'Upscale', 'ExecuteScript'].map(name => ({name:name, url:bundle.SourceUrl(`extensions/${name}.js`)}));
+		await bundle.PrepareSourcesAsync(sources);
 		$this.m_loading=false;
 		$this.m_workspace=new loaded.Workspace($this.m_diagnostics
 			, () => _(component).CreateArtwork(), () => _(component).CreateConversation());

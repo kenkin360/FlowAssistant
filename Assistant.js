@@ -99,7 +99,6 @@ var Assistant=Function.extend(Participant, function () {
 為了完成任務我會先以成功的經驗達成目標，對於系統已具備的功能我會先以 TypeLoader.GetNames 查看目前載入的類型，必要時以 TypeLoader.GetSourceAsync，Arguments 為類型名稱，閱讀原始碼並記得用法。
 若要達成非現成方法已提供的目的而需要編寫新模組時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
 並依 Function.extend.js 的用法，以及現有 extensions 為範本來編寫可達成目標的新模組並使用 TypeLoader.Install 安裝自行編寫的模組，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼"}。source 是 JSON 字串，其中的換行以 \\n 表示。
-我可以直接呼叫 DrawRectangle.Run、Upscale.Run 或 ExecuteScript.Run；這些內建功能會在第一次呼叫時安裝。我自行編寫的模組只需呼叫一次 TypeLoader.Install。
 安裝完成後以 MethodName: 類型名稱.Run 呼叫，並依實際結果答覆。公開靜態 Run(args)。
 需要還原上一個模組安裝版本時，我會使用 TypeLoader.Revert。
 若非因明確要求生成則我會依照以上原則優先以非生成方式處理各種媒體編輯，如果效果不理想或是確實有素材生成需要我也知道生成的方式有:

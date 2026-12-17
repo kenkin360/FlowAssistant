@@ -85,7 +85,7 @@ var Conversation=Function.extend(Object, function () {
 		let parts=name.split('.');
 		let type=parts.at(-2);
 		let method=parts.at(-1);
-		let target=(TypeLoader.Default).GetDeclaration(type)??await Bundle.InstallExtensionAsync(type);
+		let target=(TypeLoader.Default).GetDeclaration(type);
 		if (type==='Conversation') {
 			target=conversation;
 		}
