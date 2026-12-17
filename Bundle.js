@@ -6,13 +6,16 @@ var Bundle=Function.extend(Function, function () {
 		_['base'].apply(this, arguments);
 	}
 
-	Bundle.HandleGlobalQuirks=async function (name, modules) {
-		if (globalThis[name] instanceof Promise) {
-			modules.Register(name, await globalThis[name]);
+	Bundle.HandleGlobalQuirks=async function (module) {
+		let value=module.GetValue();
+		if (value instanceof Promise) {
+			value=await value;
+			(TypeLoader.Default).Register(module.GetName(), value);
 		}
+		return value;
 	};
 
-	Bundle.LoadAsync=async function (modules, onProgress) {
+	Bundle.LoadAsync=async function (onProgress) {
 		let loaded={};
 		let total=(Bundle.Config).length+2;
 		let completed=2;
@@ -21,9 +24,8 @@ var Bundle=Function.extend(Function, function () {
 			let progress={Key: key, File: (url.split(/[?#]/)[0]).split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
 			onProgress?.(progress);
 			try {
-				await modules.LoadAsync({name:key, source:url});
-				await Bundle.HandleGlobalQuirks(key, modules);
-				let value=modules.Get(key);
+				let module=await (TypeLoader.Default).Install({name:key, url:url});
+				let value=await Bundle.HandleGlobalQuirks(module);
 				loaded[key]=value;
 				completed++;
 				onProgress?.({...progress, Completed: completed, Value: value});
@@ -43,9 +45,43 @@ var Bundle=Function.extend(Function, function () {
 		ThrowHelper.Throw(error);
 	};
 
+	Bundle.PrepareSourcesAsync=function () {
+		return Promise.all((Bundle.Extensions).map(async name => {
+			try {
+				let response=await fetch(Bundle.SourceUrl(`extensions/${name}.js`));
+				if (false===response.ok) {
+					throw new Error(`Unable to read ${name} (HTTP ${response.status}).`);
+				}
+				((Resource.Module).Default).AddSource(name, await response.blob());
+			}
+			catch (error) {
+				ThrowHelper.Report(error, `Unable to prepare ${name}:`);
+			}
+		}));
+	};
+
+	Bundle.InstallExtensionAsync=async function (name) {
+		if (false===(Bundle.Extensions).includes(name)) {
+			return;
+		}
+		let pending=Bundle.PendingExtensions;
+		if (undefined===pending[name]) {
+			let resources=(Resource.Module).Default;
+			let prepared=(resources.GetInstances()).findLast(x => !((x.GetName()!==name)||x.IsLoaded()));
+			let args=undefined===prepared?{name:name, url:Bundle.SourceUrl(`extensions/${name}.js`)}:{name:name, source:prepared.GetSource()};
+			pending[name]=(TypeLoader.Default).Install(args).then(x => x.GetValue()).finally(() => {
+				delete pending[name];
+			});
+		}
+		return pending[name];
+	};
+
 	Bundle.SourceUrl=function (path) {
 		return `https://esm.sh/gh/kenkin360/FlowAssistant/${path}?raw`;
 	};
+
+	Bundle.Extensions=['DrawRectangle', 'Upscale', 'ExecuteScript'];
+	Bundle.PendingExtensions=Object.create(null);
 
 	Bundle.Config=[
 		['Workspace', Bundle.SourceUrl('views/Workspace.js')]
