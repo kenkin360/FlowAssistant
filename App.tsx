@@ -12,13 +12,12 @@ var App=Function.extend(React.Component, function () {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_workspace=null;
-		$this.m_modules=null;
 		$this.m_imageService=null;
 		$this.m_videoService=null;
 		$this.m_diagnostics=null;
 		$this.m_error=null;
 		$this.m_loading=false;
-		$this.m_progress={File:'Modules.js', Completed:0, Total:0};
+		$this.m_progress={File:'TypeLoader.js', Completed:0, Total:0};
 		$this.m_reload=() => _(this).Load(this);
 	}
 
@@ -90,8 +89,7 @@ var App=Function.extend(React.Component, function () {
 	};
 
 	_['protected'].CreateConversation=function () {
-		let conversation=new Conversation(_(this).m_modules
-			, () => _(this).GetImageService()
+		let conversation=new Conversation(() => _(this).GetImageService()
 			, () => _(this).GetVideoService()
 			, () => _(this).CreateArtwork()
 			, (name, args, source) => (_(this).m_workspace)?.Invoke(name, args, source)??null);
@@ -112,10 +110,10 @@ var App=Function.extend(React.Component, function () {
 		try {
 			$this.m_loading=true;
 			$this.m_error=null;
-			$this.m_progress={File:'Modules.js', Completed:0, Total:0};
+			$this.m_progress={File:'TypeLoader.js', Completed:0, Total:0};
 			component.forceUpdate();
-			(Resource.Module).CreateAsync('Modules', 'https://esm.sh/gh/kenkin360/FlowAssistant/Modules.js?raw')
-				.then((resource) => _(component).FinishLoad(component, resource))
+			(Resource.Module).CreateAsync('TypeLoader', 'https://esm.sh/gh/kenkin360/FlowAssistant/TypeLoader.js?raw')
+				.then(() => _(component).FinishLoad(component))
 				.catch((error) => _(component).FailLoad(component, error));
 		}
 		catch (error) {
@@ -123,21 +121,20 @@ var App=Function.extend(React.Component, function () {
 		}
 	};
 
-	_['protected'].FinishLoad=async function (component, resource) {
+	_['protected'].FinishLoad=async function (component) {
 		let $this=_(component);
-		$this.m_modules=(resource.GetValue()).Default;
-		$this.m_progress={File:'Modules.js', Completed:1, Total:0};
+		$this.m_progress={File:'TypeLoader.js', Completed:1, Total:0};
 		component.forceUpdate();
-		await ($this.m_modules).LoadAsync({name:'Bundle', source:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
-		let bundle=($this.m_modules).Get('Bundle');
+		let module=await (TypeLoader.Default).Install({name:'Bundle', url:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
+		let bundle=module.GetValue();
 		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
 		component.forceUpdate();
-		let loaded=await bundle.LoadAsync($this.m_modules, (progress) => _(component).UpdateProgress(component, progress));
+		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
 		await _(component).LoadTranslation(loaded);
 		await _(component).LoadSources(loaded);
-		await _(component).InitializeModules();
+		await _(component).InitializeTypes();
 		$this.m_loading=false;
-		$this.m_workspace=new loaded.Workspace($this.m_modules, $this.m_diagnostics
+		$this.m_workspace=new loaded.Workspace($this.m_diagnostics
 			, () => _(component).CreateArtwork(), () => _(component).CreateConversation());
 		($this.m_workspace).Mount(document.body);
 		component.forceUpdate();
@@ -194,9 +191,9 @@ var App=Function.extend(React.Component, function () {
 		}
 	};
 
-	_['protected'].InitializeModules=async function () {
+	_['protected'].InitializeTypes=async function () {
 		try {
-			await (_(this).m_modules).InitializeAsync();
+			await (TypeLoader.Default).InitializeAsync();
 		}
 		catch (error) {
 			ThrowHelper.Report(error, 'Module startup failed:');
@@ -249,7 +246,6 @@ var App=Function.extend(React.Component, function () {
 	};
 
 	_['protected'].m_workspace=null;
-	_['protected'].m_modules=null;
 	_['protected'].m_imageService=null;
 	_['protected'].m_videoService=null;
 	_['protected'].m_diagnostics=null;
