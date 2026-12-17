@@ -2,10 +2,10 @@ var Conversation=Function.extend(Object, function () {
 	var _=this(Conversation);
 	Conversation=_[Conversation];
 
-	function Conversation(modules, getImageService, getVideoService, createArtwork, invokeUi) {
+	function Conversation(typeLoader, getImageService, getVideoService, createArtwork, invokeUi) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
-		$this.m_modules=modules;
+		$this.m_typeLoader=typeLoader;
 		$this.m_getImageService=getImageService;
 		$this.m_getVideoService=getVideoService;
 		$this.m_createArtwork=createArtwork;
@@ -86,12 +86,12 @@ var Conversation=Function.extend(Object, function () {
 		let parts=name.split('.');
 		let type=parts.at(-2);
 		let method=parts.at(-1);
-		let target=(_(this).m_modules).Get(type);
+		let target=(_(this).m_typeLoader).GetDeclaration(type);
 		if (type==='Conversation') {
 			target=conversation;
 		}
-		if (type==='Modules') {
-			target=_(this).m_modules;
+		if (type==='TypeLoader') {
+			target=_(this).m_typeLoader;
 		}
 		if (false===(target?.[method] instanceof Function)) {
 			ThrowHelper.Throw('Method not found: '+name);
@@ -321,7 +321,7 @@ var Conversation=Function.extend(Object, function () {
 	_['public'].TargetArtwork=null;
 	_['public'].IsTargetPinned=false;
 
-	_['protected'].m_modules=null;
+	_['protected'].m_typeLoader=null;
 	_['protected'].m_getImageService=null;
 	_['protected'].m_getVideoService=null;
 	_['protected'].m_createArtwork=null;
