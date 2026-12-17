@@ -6,13 +6,13 @@ var Bundle=Function.extend(Function, function () {
 		_['base'].apply(this, arguments);
 	}
 
-	Bundle.HandleGlobalQuirks=async function (name, typeLoader) {
+	Bundle.HandleGlobalQuirks=async function (name, modules) {
 		if (globalThis[name] instanceof Promise) {
-			typeLoader.Register(name, await globalThis[name]);
+			modules.Register(name, await globalThis[name]);
 		}
 	};
 
-	Bundle.LoadAsync=async function (typeLoader, onProgress) {
+	Bundle.LoadAsync=async function (modules, onProgress) {
 		let loaded={};
 		let total=(Bundle.Config).length+2;
 		let completed=2;
@@ -21,9 +21,9 @@ var Bundle=Function.extend(Function, function () {
 			let progress={Key: key, File: (url.split(/[?#]/)[0]).split('/').pop(), Completed: completed, Total: total, Value: null, Error: null};
 			onProgress?.(progress);
 			try {
-				await typeLoader.Install({name:key, url:url});
-				await Bundle.HandleGlobalQuirks(key, typeLoader);
-				let value=typeLoader.GetDeclaration(key);
+				await modules.LoadAsync({name:key, source:url});
+				await Bundle.HandleGlobalQuirks(key, modules);
+				let value=modules.Get(key);
 				loaded[key]=value;
 				completed++;
 				onProgress?.({...progress, Completed: completed, Value: value});
