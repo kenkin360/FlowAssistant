@@ -1,14 +1,10 @@
 var Diagnostics=Function.extend(Object, function () {
 	var _=this(Diagnostics);
 	Diagnostics=_[Diagnostics];
+	let entries=[];
 
 	function Diagnostics() {
 		_['base'].apply(this, arguments);
-		let $this=_(this);
-		$this.m_root=null;
-		$this.m_modal=null;
-		$this.m_output=null;
-		$this.m_unsubscribe=null;
 	}
 
 	_['public'].Mount=function (host) {
@@ -17,15 +13,17 @@ var Diagnostics=Function.extend(Object, function () {
 		(root.style).cssText='position:fixed;inset:0;pointer-events:none;z-index:200';
 		host.appendChild(root);
 		_(this).m_root=root;
-		_(this).m_unsubscribe=(Diagnostics.Debugger).Subscribe((uncaught) => {
-			if (true===uncaught) {
+		let $this=_(this);
+		$this.m_listener=(event) => {
+			if (null!==$this.m_output) {
+				($this.m_output).prepend($this.CreateRow(event.detail));
+			}
+			else if (true===event.detail[3]) {
 				this.Open();
 			}
-			else {
-				this.Update();
-			}
-		});
-		if (true===(Diagnostics.Debugger).HasUncaught()) {
+		};
+		(Diagnostics.Debugger).addEventListener('error', $this.m_listener);
+		if (true===entries.some((entry) => true===entry[3])) {
 			this.Open();
 		}
 	};
@@ -33,20 +31,17 @@ var Diagnostics=Function.extend(Object, function () {
 	_['public'].Open=function () {
 		let $this=_(this);
 		if (null!==$this.m_modal) {
-			this.Update();
 			return;
 		}
 		let modal=new Modal('Debug', 300, () => {}, () => this.Close(), () => this.Center());
-		let content=modal.Mount($this.m_root);
-		(content.style).cssText='height:100%;overflow:auto;padding:12px;background:#090e19;color:#e5e7eb';
-		let output=document.createElement('pre');
-		(output.style).cssText='margin:0;font:12px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text';
-		content.appendChild(output);
+		let output=modal.Mount($this.m_root);
+		(output.style).cssText='height:100%;overflow:auto;padding:12px;background:#090e19;color:#e5e7eb';
+		output.onscroll=() => $this.LoadOlder();
 		$this.m_modal=modal;
 		$this.m_output=output;
 		modal.SetZIndex(200);
 		this.Center();
-		this.Update();
+		$this.LoadOlder();
 	};
 
 	_['public'].Center=function () {
@@ -70,17 +65,30 @@ var Diagnostics=Function.extend(Object, function () {
 		_(this).m_output=null;
 	};
 
-	_['public'].Update=function () {
+	_['protected'].LoadOlder=function () {
 		let output=_(this).m_output;
-		if (null!==output) {
-			output.textContent=(Diagnostics.Debugger).GetEntries().join('\n\n');
-			(output.parentNode).scrollTop=(output.parentNode).scrollHeight;
+		if (24<output.scrollHeight-output.scrollTop-output.clientHeight) {
+			return;
 		}
+		let end=entries.length-output.childElementCount;
+		let page=entries.slice(Math.max(0, end-20), end).reverse();
+		output.append(...page.map((entry) => _(this).CreateRow(entry)));
+	};
+
+	_['protected'].CreateRow=function ([time, error, description]) {
+		let row=document.createElement('details');
+		(row.style).cssText='padding:8px;border-bottom:1px solid #263248';
+		row.innerHTML='<summary></summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></div>';
+		let [summary, body]=row.children;
+		let message=error?.message??error;
+		summary.append(time.toLocaleTimeString(), ' ', description??error?.name??'Error');
+		body.textContent=Object(message)===message?'':String(message??'');
+		return row;
 	};
 
 	_['public'].Dispose=function () {
 		this.Close();
-		_(this).m_unsubscribe?.();
+		(Diagnostics.Debugger).removeEventListener('error', _(this).m_listener);
 		(_(this).m_root)?.remove();
 		_(this).m_root=null;
 	};
@@ -88,8 +96,22 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_root=null;
 	_['protected'].m_modal=null;
 	_['protected'].m_output=null;
-	_['protected'].m_unsubscribe=null;
+	_['protected'].m_listener=null;
 
-	Diagnostics.Debugger=new Debugger();
+	Diagnostics.Record=function (error, description, uncaught=false) {
+		let entry=[new Date(), error, description, uncaught];
+		entries.push(entry);
+		(Diagnostics.Debugger).dispatchEvent(new CustomEvent('error', {detail:entry}));
+	};
+
+	Diagnostics.Debugger=new EventTarget();
+	(Diagnostics.Debugger).Install=function (target=globalThis) {
+		for (let name of ['error', 'unhandledrejection']) {
+			target.addEventListener(name, (event) => {
+				event.preventDefault();
+				Diagnostics.Record(event.error??event.reason??event.message, name, true);
+			});
+		}
+	};
 	(Diagnostics.Debugger).Install();
 });

@@ -30,29 +30,19 @@ var Assistant=Function.extend(Participant, function () {
 				return null;
 			}
 			let raw=(await Flow.generate.text(request, options))?.text;
-			console.log('Assistant response:', raw);
 			if (true===signal?.aborted) {
 				return null;
 			}
-			let response;
-			let error=null;
 			try {
-				response=JSON.parse(raw);
+				return JSON.parse(raw);
 			}
-			catch (parseError) {
-				error=parseError;
+			catch (error) {
+				ThrowHelper.Report(error);
 			}
-			if (null===error) {
-				return response;
-			}
-			console.warn('Invalid assistant JSON:', error);
 			request=`${prompt}
-上一個回應無法由 JSON.parse 解析：${JSON.stringify(raw)}
+上一個回應無法由 JSON.parse 解析：
 請重新回答，只回傳 JSON 物件，不要以文字或 Markdown 包裹。
 `;
-		}
-		if (true===signal?.aborted) {
-			return null;
 		}
 		ThrowHelper.Throw('Assistant returned no valid JSON after three attempts.');
 	};
@@ -79,19 +69,28 @@ var Assistant=Function.extend(Participant, function () {
 			}
 			try {
 				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
+				if (false===lastResult?.success) {
+					throw lastResult.error;
+				}
 				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
 			}
 			catch (error) {
 				ThrowHelper.Report(error, 'Method failed:');
 				lastResult=null;
-				completed.push({MethodName:response.MethodName, Result:error?.message??String(error), Failed:true});
+				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(error, true), Failed:true});
 			}
 		}
 		return null;
 	};
 
-	_['protected'].GetResultText=function (value) {
-		return JSON.stringify(value)??String(value);
+	_['protected'].GetResultText=function (value, failed=false) {
+		if (false===failed) {
+			return JSON.stringify(value, (key, member) => ((key==='stack')||(key==='Stack'))?undefined:member)??String(value);
+		}
+		let reason=value?.message??value;
+		let message=String((Object(reason)===reason?value?.name:reason)??'');
+		let truncated=512<message.length;
+		return JSON.stringify({Message:truncated?message.slice(0, 512).toWellFormed():message, Truncated:truncated});
 	};
 
 	_['public'].GetInstruction=function () {
