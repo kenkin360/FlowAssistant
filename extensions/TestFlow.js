@@ -75,7 +75,7 @@
 				Hovered.onHoverChange(false);
 			}
 			catch (Error) {
-				console.warn(Error);
+				globalThis.reportError(Error);
 			}
 		}
 		Hovered=null;
@@ -119,7 +119,7 @@
 							Hovered.onHoverChange(true);
 						}
 						catch (Error) {
-							console.warn(Error);
+							globalThis.reportError(Error);
 						}
 					}
 				}
@@ -132,7 +132,7 @@
 				Item=Media(Data.media);
 			}
 			catch (Error) {
-				console.warn(Error);
+				globalThis.reportError(Error);
 				return;
 			}
 			let Context={x: Data.x, y: Data.y};
@@ -145,7 +145,7 @@
 						Target.onDrop(Item, Context);
 					}
 					catch (Error) {
-						console.warn(Error);
+						globalThis.reportError(Error);
 					}
 				}
 			}
@@ -154,7 +154,7 @@
 					Listener(Item, Context);
 				}
 				catch (Error) {
-					console.warn(Error);
+					globalThis.reportError(Error);
 				}
 			}
 			ClearHover();

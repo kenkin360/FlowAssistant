@@ -10,7 +10,7 @@ var ExecuteScript=Function.extend(Object, function () {
 		let $this=_(this);
 		$this.m_this=$that;
 		$this.m_frame=frame;
-		(Diagnostics.Debugger).Install(frame.contentWindow);
+		Diagnostics.Install(frame.contentWindow);
 	}
 
 	_['public'].Run=function (args) {
@@ -25,7 +25,8 @@ var ExecuteScript=Function.extend(Object, function () {
 			return {success: true, result: result};
 		}
 		catch (error) {
-			return {success: false, error: error?.message??String(error), stack: error?.stack};
+			ThrowHelper.Report(error, 'scriptError');
+			return {success: false, error: Diagnostics.GetMessage(error)};
 		}
 	};
 

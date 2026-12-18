@@ -112,8 +112,8 @@ var Dialogue=Function.extend(ViewBase, function () {
 				await (navigator.clipboard).writeText(value);
 				return;
 			}
-			catch (error) {
-				console.warn('Clipboard API unavailable:', error);
+			catch {
+				// The legacy copy path still handles this request.
 			}
 		}
 		let input=document.createElement('textarea');

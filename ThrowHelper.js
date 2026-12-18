@@ -1,7 +1,6 @@
 var ThrowHelper=Function.extend(Function, function () {
 	var _=this(ThrowHelper);
 	ThrowHelper=_[ThrowHelper];
-	let reported=new WeakSet();
 
 	function ThrowHelper() {
 		_['base'].apply(this, arguments);
@@ -14,12 +13,6 @@ var ThrowHelper=Function.extend(Function, function () {
 	};
 
 	ThrowHelper.Report=function (error, description) {
-		if (error instanceof Error) {
-			if (true===reported.has(error)) {
-				return;
-			}
-			reported.add(error);
-		}
-		(Diagnostics.Debugger).Record('error', undefined===description?[error]:[description, error]);
+		Diagnostics.Record(error, description);
 	};
 });

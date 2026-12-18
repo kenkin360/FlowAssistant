@@ -3,7 +3,7 @@ var DisplayText=Function.extend(Promise, function () {
 	DisplayText=_[DisplayText];
 
 	function DisplayText(locale) {
-		if ('function'===typeof locale) {
+		if (locale instanceof Function) {
 			_['base'].call(this, locale);
 			return;
 		}
@@ -13,25 +13,28 @@ var DisplayText=Function.extend(Promise, function () {
 			resolve=done;
 		})(function () {
 			this.Locale=locale;
-			this.Entries=DisplayText.Default?.Entries||this.Entries;
-			if ('en'===locale) {
-				resolve(this.Entries);
-				return;
-			}
-
-			Flow.generate.text(`
-請保持以下字典的所有 key，將每個 value 翻譯為 ${locale} 語系
-並只回傳可供 JSON.parse 直接解析的 JSON 物件文字
-${JSON.stringify((DisplayText.Default).Entries)}
-`).then(response => {
-				this.Entries=JSON.parse(response.text);
-				resolve(this.Entries);
-			}).catch((error) => {
-				ThrowHelper.Report(error);
-				resolve(this.Entries);
-			});
+			this.Entries=DisplayText.Default?.Entries??this.Entries;
+			resolve(locale==='en'?this.Entries:DisplayText.Translate(this));
 		});
 	}
+
+	DisplayText.Translate=async function (text) {
+		let entries=text.Entries;
+		let keys=Object.keys(entries);
+		try {
+			let response=await Flow.generate.text(Object.values(entries).join('\n')
+				, {systemInstruction:`${entries.translate} ${text.Locale}`});
+			let values=(response.text).trim().split(/\r?\n/);
+			if (values.length!==keys.length) {
+				throw new Error(entries.assistantInvalidResponse);
+			}
+			text.Entries=Object.fromEntries(keys.map((key, index) => [key, values[index]]));
+		}
+		catch (error) {
+			ThrowHelper.Report(error);
+		}
+		return text.Entries;
+	};
 
 	_['public'].Entries={
 		tagline: 'Describe what you want to do'
@@ -55,15 +58,24 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 		, thinking: 'Thinking…'
 		, waiting: 'Waiting to start…'
 		, stopped: 'Stopped'
+		, debug: 'Debug'
+		, debugError: 'Error'
+		, error: 'Uncaught error'
+		, unhandledrejection: 'Unhandled rejection'
+		, scriptError: 'Script error'
+		, assistantInvalidResponse: 'The assistant returned an invalid response.'
+		, translate: 'Translate each input line into the locale below. Return one line per input line in the same order, with no numbering, line breaks inside a translation, or markdown. Preserve identifiers and JSON field names exactly. Locale'
+		, assistantInstruction: 'Respond in the current conversation language, or Language for startup. On startup greet the user and ask what they need. Use Message and Messages for conversation and Event and Value for notifications. Return one JSON object with Reply, MethodName and Arguments. Use a null MethodName to finish. InvalidResponse means retry with valid JSON only. Each MethodResults entry is [method name, failed, result or error message, message shortened]. Use actual results and errors to decide what to do next. Use TypeLoader.GetNames and TypeLoader.GetSourceAsync to inspect available features. Prefer existing non-generative editing methods unless asked to generate. For custom modules follow https://esm.sh/gh/kenkin360/Function.extend/README.md?raw and existing extensions. Install with TypeLoader.Install using Arguments {name,source} with the complete JavaScript source. Install an extension only if needed and not installed. Use its public static Run method after installing. Use TypeLoader.Revert to restore the previous version. Generate images with ImageService.Generate and Arguments {prompt,aspectRatio,useCurrentImage} and videos with VideoService.Generate and Arguments {prompt,aspectRatio,durationSeconds,resolution}.'
 	};
 
 	_['public'].Locale=null;
 
 	DisplayText.GetInstance=function (locale) {
-		let instance=(DisplayText.Instances).find(value => value.Locale===locale);
+		let language=/^en(?:-|$)/i.test(locale??'en')?'en':locale;
+		let instance=(DisplayText.Instances).find(value => value.Locale===language);
 
 		if (null==instance) {
-			instance=new DisplayText(locale);
+			instance=new DisplayText(language);
 			DisplayText.Instances.push(instance);
 		}
 

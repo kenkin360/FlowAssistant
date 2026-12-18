@@ -11,12 +11,6 @@ var App=Function.extend(React.Component, function () {
 	function App(props) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
-		$this.m_workspace=null;
-		$this.m_imageService=null;
-		$this.m_videoService=null;
-		$this.m_diagnostics=null;
-		$this.m_error=null;
-		$this.m_loading=false;
 		$this.m_progress={File:'TypeLoader.js', Completed:0, Total:0};
 		$this.m_reload=() => _(this).Load(this);
 	}
@@ -27,33 +21,12 @@ var App=Function.extend(React.Component, function () {
 			_(this).Load(this);
 		}
 		catch (error) {
-			let $this=_(this);
-			$this.m_error=error;
-			$this.m_loading=false;
-			if (typeof ThrowHelper!=='undefined') {
-				ThrowHelper.Report(error);
-			}
-			this.forceUpdate();
+			_(this).FailLoad(this, error);
 		}
 	};
 
 	_['public'].componentDidCatch=function (error) {
-		let $this=_(this);
-		$this.m_loading=false;
-		($this.m_workspace)?.Dispose();
-		$this.m_workspace=null;
-		$this.m_error=error;
-		if (typeof ThrowHelper!=='undefined') {
-			ThrowHelper.Report(error);
-		}
-		try {
-			this.forceUpdate();
-		}
-		catch (renderError) {
-			if (typeof ThrowHelper!=='undefined') {
-				ThrowHelper.Report(renderError, 'Unable to display the render failure:');
-			}
-		}
+		_(this).FailLoad(this, error);
 	};
 
 	_['protected'].GetImageService=function () {
@@ -102,7 +75,7 @@ var App=Function.extend(React.Component, function () {
 		return conversation;
 	};
 
-	_['protected'].Load=function (component) {
+	_['protected'].Load=async function (component) {
 		let $this=_(component);
 		if (true===$this.m_loading) {
 			return;
@@ -112,9 +85,8 @@ var App=Function.extend(React.Component, function () {
 			$this.m_error=null;
 			$this.m_progress={File:'TypeLoader.js', Completed:0, Total:0};
 			component.forceUpdate();
-			(Resource.Module).CreateAsync('TypeLoader', 'https://esm.sh/gh/kenkin360/FlowAssistant/TypeLoader.js?raw')
-				.then(() => _(component).FinishLoad(component))
-				.catch((error) => _(component).FailLoad(component, error));
+			await (Resource.Module).CreateAsync('TypeLoader', 'https://esm.sh/gh/kenkin360/FlowAssistant/TypeLoader.js?raw');
+			await _(component).FinishLoad(component);
 		}
 		catch (error) {
 			_(component).FailLoad(component, error);
@@ -130,7 +102,7 @@ var App=Function.extend(React.Component, function () {
 		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
 		component.forceUpdate();
 		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
-		await _(component).LoadTranslation(loaded);
+		await (loaded.DisplayText).GetInstance(navigator.language);
 		await _(component).LoadSources(loaded);
 		let sources=['DrawRectangle', 'Upscale', 'ExecuteScript'].map(name => ({name:name, url:bundle.SourceUrl(`extensions/${name}.js`)}));
 		await bundle.PrepareSourcesAsync(sources);
@@ -142,33 +114,15 @@ var App=Function.extend(React.Component, function () {
 	};
 
 	_['protected'].UpdateProgress=function (component, progress) {
-		_(component).m_progress=progress;
-		if (progress.Key==='Modal') {
-			_(component).MountDiagnostics(progress.Value);
+		let $this=_(component);
+		$this.m_progress=progress;
+		if ((progress.Key==='Modal')?(null!=progress.Value):false) {
+			if (null===$this.m_diagnostics) {
+				$this.m_diagnostics=new Diagnostics();
+				($this.m_diagnostics).Mount(document.body);
+			}
 		}
 		component.forceUpdate();
-	};
-
-	_['protected'].MountDiagnostics=function (value) {
-		if (null==value) {
-			return;
-		}
-		let $this=_(this);
-		if (null!==$this.m_diagnostics) {
-			return;
-		}
-		$this.m_diagnostics=new Diagnostics();
-		($this.m_diagnostics).Mount(document.body);
-	};
-
-	_['protected'].LoadTranslation=async function (loaded) {
-		try {
-			let locale=navigator.language??'en';
-			await (loaded.DisplayText).GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
-		}
-		catch (error) {
-			ThrowHelper.Report(error, 'Translation failed:');
-		}
 	};
 
 	_['protected'].LoadSources=async function (loaded) {
