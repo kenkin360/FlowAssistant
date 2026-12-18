@@ -113,7 +113,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 				return;
 			}
 			catch (error) {
-				console.warn('Clipboard API unavailable:', error);
+				ThrowHelper.Report(error, 'Clipboard API unavailable:');
 			}
 		}
 		let input=document.createElement('textarea');
