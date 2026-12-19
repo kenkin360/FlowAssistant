@@ -55,6 +55,23 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 		, thinking: 'Thinking…'
 		, waiting: 'Waiting to start…'
 		, stopped: 'Stopped'
+		, loading: 'Loading…'
+		, reload: 'Reload'
+		, debug: 'Debug'
+		, error: 'Error'
+		, unhandledrejection: 'Unhandled rejection'
+		, renderFailure: 'Unable to display the render failure:'
+		, conversationError: 'Conversation error:'
+		, translationFailed: 'Translation failed:'
+		, readCompiledSourceFailed: 'Unable to read compiled source:'
+		, displayLoadFailure: 'Unable to display the load failure:'
+		, artworkUpdateFailed: 'Artwork update failed:'
+		, methodFailed: 'Method failed:'
+		, subscriberFailed: 'Subscriber failed:'
+		, clipboardUnavailable: 'Clipboard API unavailable:'
+		, mediaSelectionFailed: 'Media selection failed:'
+		, uiEventFailed: 'UI event failed:'
+		, sourcePreparationFailed: 'Source preparation failed:'
 	};
 
 	_['public'].Locale=null;
@@ -71,7 +88,8 @@ ${JSON.stringify((DisplayText.Default).Entries)}
 	};
 
 	DisplayText.GetText=function (locale, key) {
-		return DisplayText.GetInstance(locale).Entries?.[key]??DisplayText.Default.Entries[key]??key;
+		let instance=(DisplayText.Instances).find(value => value.Locale===locale);
+		return instance?.Entries?.[key]??((DisplayText.Default).Entries)[key]??key;
 	};
 
 	DisplayText.Default=new DisplayText('en');

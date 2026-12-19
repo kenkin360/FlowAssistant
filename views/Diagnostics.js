@@ -33,7 +33,7 @@ var Diagnostics=Function.extend(Object, function () {
 		if (null!==$this.m_modal) {
 			return;
 		}
-		let modal=new Modal('Debug', 300, () => {}, () => this.Close(), () => this.Center());
+		let modal=new Modal(DisplayText.GetText(navigator.language??'en', 'debug'), 300, () => {}, () => this.Close(), () => this.Center());
 		let output=modal.Mount($this.m_root);
 		(output.style).cssText='height:100%;overflow:auto;padding:12px;background:#090e19;color:#e5e7eb';
 		output.onscroll=() => $this.LoadOlder();
@@ -75,13 +75,17 @@ var Diagnostics=Function.extend(Object, function () {
 		output.append(...page.map((entry) => _(this).CreateRow(entry)));
 	};
 
-	_['protected'].CreateRow=function ([time, error, description]) {
+	_['protected'].CreateRow=function ([time, error, description, , subject]) {
 		let row=document.createElement('details');
 		(row.style).cssText='padding:8px;border-bottom:1px solid #263248';
 		row.innerHTML='<summary></summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></div>';
 		let [summary, body]=row.children;
 		let message=error?.message??error;
-		summary.append(time.toLocaleTimeString(), ' ', description??error?.name??'Error');
+		let title=DisplayText.GetText(navigator.language??'en', description??error?.name??'error');
+		summary.append(time.toLocaleTimeString(), ' ', title);
+		if (undefined!==subject) {
+			summary.append(' ', subject);
+		}
 		body.textContent=Object(message)===message?'':String(message??'');
 		return row;
 	};
@@ -98,8 +102,8 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_output=null;
 	_['protected'].m_listener=null;
 
-	Diagnostics.Record=function (error, description, uncaught=false) {
-		let entry=[new Date(), error, description, uncaught];
+	Diagnostics.Record=function (error, description, uncaught=false, subject) {
+		let entry=[new Date(), error, description, uncaught, subject];
 		entries.push(entry);
 		(Diagnostics.Debugger).dispatchEvent(new CustomEvent('error', {detail:entry}));
 	};

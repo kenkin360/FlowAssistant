@@ -65,18 +65,18 @@ var ViewBase=Function.extend(Object, function () {
 		$this.m_root=root;
 		root.onclick=(event) => {
 			try {
-				Promise.resolve(this.HandleClick(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				Promise.resolve(this.HandleClick(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed'));
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'UI event failed:');
+				ThrowHelper.Report(error, 'uiEventFailed');
 			}
 		};
 		root.onkeydown=(event) => {
 			try {
-				Promise.resolve(this.HandleKeyDown(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'UI event failed:'));
+				Promise.resolve(this.HandleKeyDown(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed'));
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'UI event failed:');
+				ThrowHelper.Report(error, 'uiEventFailed');
 			}
 		};
 		this.Subscribe();
