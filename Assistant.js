@@ -69,28 +69,21 @@ var Assistant=Function.extend(Participant, function () {
 			}
 			try {
 				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
-				if (false===lastResult?.success) {
-					throw lastResult.error;
-				}
 				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
 			}
 			catch (error) {
 				ThrowHelper.Report(error, 'Method failed:');
 				lastResult=null;
-				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(error, true), Failed:true});
+				completed.push({MethodName:response.MethodName, Failed:true
+					, Result:error?.message??(String===error?.constructor?error:'')});
 			}
 		}
 		return null;
 	};
 
-	_['protected'].GetResultText=function (value, failed=false) {
-		if (false===failed) {
-			return JSON.stringify(value, (key, member) => ((key==='stack')||(key==='Stack'))?undefined:member)??String(value);
-		}
-		let reason=value?.message??value;
-		let message=String((Object(reason)===reason?value?.name:reason)??'');
-		let truncated=512<message.length;
-		return JSON.stringify({Message:truncated?message.slice(0, 512).toWellFormed():message, Truncated:truncated});
+	_['protected'].GetResultText=function (value) {
+		let filterStack=(key, member) => ((key==='stack')||(key==='Stack'))?undefined:member;
+		return String===value?.constructor?value:JSON.stringify(value, filterStack)??String(value);
 	};
 
 	_['public'].GetInstruction=function () {
