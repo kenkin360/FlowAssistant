@@ -55,7 +55,7 @@ var Bundle=Function.extend(Function, function () {
 				((Resource.Module).Default).AddSource(name, await response.blob());
 			}
 			catch (error) {
-				ThrowHelper.Report(error, `Unable to prepare ${name}:`);
+				ThrowHelper.Report(error, 'sourcePreparationFailed', name);
 			}
 		}));
 	};
@@ -70,7 +70,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['Dialogue', Bundle.SourceUrl('views/Dialogue.js')]
 		, ['ViewBase', Bundle.SourceUrl('views/ViewBase.js')]
 		, ['Artwork', Bundle.SourceUrl('Artwork.js')]
-		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 		, ['Conversation', Bundle.SourceUrl('Conversation.js')]
 		, ['HtmlNode', 'https://esm.sh/gh/kenkin360/FlowerX/HtmlNode.js?raw']
 		, ['Modal', Bundle.SourceUrl('views/Modal.js')]
@@ -86,5 +85,6 @@ var Bundle=Function.extend(Function, function () {
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
+		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 	];
 });
