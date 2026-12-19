@@ -28,7 +28,7 @@ var SourceHelper=Function.extend(Function, function () {
 		markers.forEach((marker, index) => {
 			let start=marker.index+marker[0].length;
 			let end=index+1<markers.length?markers[index+1].index:source.length;
-			let name=marker[1].trim();
+			let name=marker[1];
 			let part=source.slice(start, end).replace(/^\/\/ virtual-export:default [^\r\n]+\r?\n/, '');
 			files.set(name, new Blob([files.get(name)??'', part], {type:'text/javascript'}));
 		});

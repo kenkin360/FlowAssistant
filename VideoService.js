@@ -60,7 +60,7 @@ var VideoService=Function.extend(Object, function () {
 		let firstFrameImageMediaId=null!=firstFrameImage?await _(this).ResolveImageId(firstFrameImage):undefined;
 		let referenceImageMediaIds=0<(referenceImages?.length??0)?await Promise.all(referenceImages.map((image) => _(this).ResolveImageId(image))):undefined;
 		let result=await Flow.generate.video({
-			prompt: prompt.trim()
+			prompt
 			, modelDisplayName: VideoService.ModelDisplayName
 			, aspectRatio
 			, durationSeconds
