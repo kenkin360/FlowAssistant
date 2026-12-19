@@ -210,7 +210,7 @@ var Conversation=Function.extend(Object, function () {
 		if (true===$this.m_disposed) {
 			return Promise.resolve();
 		}
-		let message=String(value??'').trim();
+		let message=value??'';
 		let recipient=participant??this.GetParticipant();
 		if ((''===message)||(null==recipient)) {
 			return Promise.resolve();

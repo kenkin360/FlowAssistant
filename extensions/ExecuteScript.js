@@ -14,19 +14,10 @@ var ExecuteScript=Function.extend(Object, function () {
 	}
 
 	_['public'].Run=function (args) {
-		let code=args?.code??args?.source??args?.script;
-		if ((((Object.prototype).toString).call(code)!=='[object String]')||(code.trim().length===0)) {
-			return {success: false, error: 'No code provided.'};
-		}
-		try {
-			let $this=_(this);
-			let execute=new ((($this.m_frame).contentWindow).Function)('args', `with(this) {\n${code}\n}`);
-			let result=execute.call($this.m_this, args);
-			return {success: true, result: result};
-		}
-		catch (error) {
-			return {success: false, error: error?.message??String(error), stack: error?.stack};
-		}
+		let code=args?.code??args?.source??args?.script??'';
+		let $this=_(this);
+		let execute=new ((($this.m_frame).contentWindow).Function)('args', `with(this) {\n${code}\n}`);
+		return execute.call($this.m_this, args);
 	};
 
 	_['public'].Dispose=function () {
