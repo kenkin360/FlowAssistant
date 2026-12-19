@@ -25,7 +25,7 @@ var Artwork=Function.extend(Object, function () {
 				listener();
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'Artwork update failed:');
+				ThrowHelper.Report(error, 'artworkUpdateFailed');
 			}
 		}
 	};

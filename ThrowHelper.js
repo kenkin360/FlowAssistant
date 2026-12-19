@@ -13,13 +13,13 @@ var ThrowHelper=Function.extend(Function, function () {
 		throw error;
 	};
 
-	ThrowHelper.Report=function (error, description) {
+	ThrowHelper.Report=function (error, description, subject) {
 		if (error instanceof Error) {
 			if (true===reported.has(error)) {
 				return;
 			}
 			reported.add(error);
 		}
-		Diagnostics.Record(error, description);
+		Diagnostics.Record(error, description, false, subject);
 	};
 });

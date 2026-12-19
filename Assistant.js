@@ -72,7 +72,7 @@ var Assistant=Function.extend(Participant, function () {
 				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'Method failed:');
+				ThrowHelper.Report(error, 'methodFailed');
 				lastResult=null;
 				completed.push({MethodName:response.MethodName, Failed:true
 					, Result:error?.message??(String===error?.constructor?error:'')});

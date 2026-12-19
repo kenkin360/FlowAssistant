@@ -51,7 +51,7 @@ var App=Function.extend(React.Component, function () {
 		}
 		catch (renderError) {
 			if (typeof ThrowHelper!=='undefined') {
-				ThrowHelper.Report(renderError, 'Unable to display the render failure:');
+				ThrowHelper.Report(renderError, 'renderFailure');
 			}
 		}
 	};
@@ -98,7 +98,7 @@ var App=Function.extend(React.Component, function () {
 			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment)
 			, (value) => _(this).GetImageService().GetAttachment(value));
 		conversation.AddParticipant(assistant);
-		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'Conversation error:'));
+		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'conversationError'));
 		return conversation;
 	};
 
@@ -130,7 +130,7 @@ var App=Function.extend(React.Component, function () {
 		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
 		component.forceUpdate();
 		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
-		await _(component).LoadTranslation(loaded);
+		await _(component).LoadTranslation();
 		await _(component).LoadSources(loaded);
 		let sources=['DrawRectangle', 'Upscale', 'ExecuteScript'].map(name => ({name:name, url:bundle.SourceUrl(`extensions/${name}.js`)}));
 		await bundle.PrepareSourcesAsync(sources);
@@ -161,13 +161,13 @@ var App=Function.extend(React.Component, function () {
 		($this.m_diagnostics).Mount(document.body);
 	};
 
-	_['protected'].LoadTranslation=async function (loaded) {
+	_['protected'].LoadTranslation=async function () {
 		try {
 			let locale=navigator.language??'en';
-			await (loaded.DisplayText).GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
+			await DisplayText.GetInstance(/^en(?:-|$)/i.test(locale)?'en':locale);
 		}
 		catch (error) {
-			ThrowHelper.Report(error, 'Translation failed:');
+			ThrowHelper.Report(error, 'translationFailed');
 		}
 	};
 
@@ -179,7 +179,7 @@ var App=Function.extend(React.Component, function () {
 			}
 		}
 		catch (error) {
-			ThrowHelper.Report(error, 'Unable to read compiled source:');
+			ThrowHelper.Report(error, 'readCompiledSourceFailed');
 		}
 	};
 
@@ -206,7 +206,7 @@ var App=Function.extend(React.Component, function () {
 		}
 		catch (renderError) {
 			if (typeof ThrowHelper!=='undefined') {
-				ThrowHelper.Report(renderError, 'Unable to display the load failure:');
+				ThrowHelper.Report(renderError, 'displayLoadFailure');
 			}
 		}
 	};
@@ -218,16 +218,17 @@ var App=Function.extend(React.Component, function () {
 			return null;
 		}
 		else {
+			let text=key => 'undefined'===typeof DisplayText?undefined:DisplayText.GetText(navigator.language??'en', key);
 			let progress=$this.m_progress;
 			let percent=0<progress.Total?Math.round(progress.Completed*100/progress.Total):0;
 			content=React.createElement('div', {style: {position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', background: '#090e19', color: '#e5e7eb', fontFamily: 'system-ui, sans-serif'}}
 				, React.createElement('div', {style: {width: 360, maxWidth: '85vw'}}
 					, React.createElement('h2', null, 'FlowAssistant')
-					, React.createElement('div', {style: {fontSize: 12, marginBottom: 8}}, null!=$this.m_error?String(($this.m_error).message??$this.m_error):''===progress.File?'Loading…':progress.File)
+					, React.createElement('div', {style: {fontSize: 12, marginBottom: 8}}, null!=$this.m_error?String(($this.m_error).message??$this.m_error):''===progress.File?text('loading'):progress.File)
 					, React.createElement('div', {role: 'progressbar', 'aria-valuenow': progress.Completed, 'aria-valuemin': 0, 'aria-valuemax': progress.Total, style: {height: 5, background: '#263248', borderRadius: 5}}
 						, React.createElement('div', {style: {height: '100%', width: percent+'%', background: '#6959ff', borderRadius: 5}}))
 					, React.createElement('div', {style: {fontSize: 11, marginTop: 6, textAlign: 'right'}}, `${progress.Completed} / ${progress.Total}`)
-					, null!=$this.m_error?React.createElement('button', {type: 'button', onClick: $this.m_reload, style: {marginTop: 12, padding: '7px 14px'}}, 'Reload'):null));
+					, null!=$this.m_error?React.createElement('button', {type: 'button', onClick: $this.m_reload, style: {marginTop: 12, padding: '7px 14px'}}, text('reload')??'↻'):null));
 		}
 		return content;
 	};
