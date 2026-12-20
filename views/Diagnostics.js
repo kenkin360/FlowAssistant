@@ -2,9 +2,16 @@ var Diagnostics=Function.extend(Object, function () {
 	var _=this(Diagnostics);
 	Diagnostics=_[Diagnostics];
 	let entries=[];
+	let errors=[];
 
 	function Diagnostics() {
 		_['base'].apply(this, arguments);
+	}
+
+	function AddRecord(value, description, uncaught=false, subject) {
+		let entry=[new Date(), value, description, uncaught, subject];
+		entries.push(entry);
+		(Diagnostics.Debugger).dispatchEvent(new CustomEvent('record', {detail:entry}));
 	}
 
 	Diagnostics.ScrollEdgeTolerancePixels=24;
@@ -29,7 +36,7 @@ var Diagnostics=Function.extend(Object, function () {
 				this.Open();
 			}
 		};
-		(Diagnostics.Debugger).addEventListener('error', $this.m_listener);
+		(Diagnostics.Debugger).addEventListener('record', $this.m_listener);
 		if (true===entries.some((entry) => true===entry[3])) {
 			this.Open();
 		}
@@ -102,7 +109,9 @@ var Diagnostics=Function.extend(Object, function () {
 		}
 		row.ontoggle=() => {
 			if (true===row.open) {
-				body.textContent=String(error?.stack??error?.message??error??'');
+				let cause=null==error?.cause?'':`\nCause: ${error.cause}`;
+				let stack=null==error?.stack?'':`\nStack:\n${error.stack}`;
+				body.textContent=`${String(error??'')}${cause}${stack}`;
 			}
 		};
 		return row;
@@ -110,7 +119,7 @@ var Diagnostics=Function.extend(Object, function () {
 
 	_['public'].Dispose=function () {
 		this.Close();
-		(Diagnostics.Debugger).removeEventListener('error', _(this).m_listener);
+		(Diagnostics.Debugger).removeEventListener('record', _(this).m_listener);
 		(_(this).m_root)?.remove();
 		_(this).m_root=null;
 	};
@@ -121,14 +130,16 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_listener=null;
 
 	Diagnostics.Read=function (index=0) {
-		let entry=entries.at(-1-index);
-		return undefined===entry?null:entry[1];
+		return errors.at(-1-index)??null;
+	};
+
+	Diagnostics.Log=function (value, description) {
+		AddRecord(value, description);
 	};
 
 	Diagnostics.Record=function (error, description, uncaught=false, subject) {
-		let entry=[new Date(), error, description, uncaught, subject];
-		entries.push(entry);
-		(Diagnostics.Debugger).dispatchEvent(new CustomEvent('error', {detail:entry}));
+		errors.push(error);
+		AddRecord(error, description, uncaught, subject);
 	};
 
 	Diagnostics.Debugger=new EventTarget();
