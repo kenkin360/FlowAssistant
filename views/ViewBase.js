@@ -41,6 +41,10 @@ var ViewBase=Function.extend(Object, function () {
 		return _(this).m_root?.querySelector(`[data-role="${role}"]`);
 	};
 
+	_['public'].GetDebugger=function () {
+		return (this.Workspace).GetDebugger();
+	};
+
 	_['public'].HandleClick=function () {
 	};
 
@@ -65,18 +69,18 @@ var ViewBase=Function.extend(Object, function () {
 		$this.m_root=root;
 		root.onclick=(event) => {
 			try {
-				Promise.resolve(this.HandleClick(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed'));
+				Promise.resolve(this.HandleClick(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed', undefined, this.GetDebugger()));
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'uiEventFailed');
+				ThrowHelper.Report(error, 'uiEventFailed', undefined, this.GetDebugger());
 			}
 		};
 		root.onkeydown=(event) => {
 			try {
-				Promise.resolve(this.HandleKeyDown(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed'));
+				Promise.resolve(this.HandleKeyDown(event, this.Workspace)).catch((error) => ThrowHelper.Report(error, 'uiEventFailed', undefined, this.GetDebugger()));
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'uiEventFailed');
+				ThrowHelper.Report(error, 'uiEventFailed', undefined, this.GetDebugger());
 			}
 		};
 		this.Subscribe();

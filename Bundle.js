@@ -85,6 +85,7 @@ var Bundle=Function.extend(Function, function () {
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
+		, ['Debugger', Bundle.SourceUrl('Debugger.js')]
 		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 	];
 });

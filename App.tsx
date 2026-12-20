@@ -15,6 +15,7 @@ var App=Function.extend(React.Component, function () {
 		$this.m_imageService=null;
 		$this.m_videoService=null;
 		$this.m_diagnostics=null;
+		$this.m_debugSubscription=null;
 		$this.m_error=null;
 		$this.m_loading=false;
 		$this.m_progress={File:'TypeLoader.js', Completed:0, Total:0};
@@ -93,12 +94,14 @@ var App=Function.extend(React.Component, function () {
 			, () => _(this).GetVideoService()
 			, () => _(this).CreateArtwork()
 			, (name, args, source) => (_(this).m_workspace)?.Invoke(name, args, source)??null);
+		let target=conversation.GetDebugger();
 		let assistant=new Assistant(
 			(name, args, previous) => conversation.Invoke(name, args, previous)
 			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment??(conversation.TargetArtwork)?.GetActiveMedia())
-			, (value) => _(this).GetImageService().GetAttachment(value));
+			, (value) => _(this).GetImageService().GetAttachment(value)
+			, target);
 		conversation.AddParticipant(assistant);
-		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'conversationError'));
+		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'conversationError', undefined, target));
 		return conversation;
 	};
 
@@ -134,7 +137,8 @@ var App=Function.extend(React.Component, function () {
 		await _(component).LoadTranslation();
 		await _(component).LoadSources(loaded);
 		$this.m_loading=false;
-		$this.m_workspace=new loaded.Workspace($this.m_diagnostics
+		$this.m_workspace=new loaded.Workspace(Debugger.Default
+			, () => _(component).ToggleDiagnostics()
 			, () => _(component).CreateArtwork(), () => _(component).CreateConversation());
 		($this.m_workspace).Mount(document.body);
 		component.forceUpdate();
@@ -143,21 +147,42 @@ var App=Function.extend(React.Component, function () {
 	_['protected'].UpdateProgress=function (component, progress) {
 		_(component).m_progress=progress;
 		if (progress.Key==='Modal') {
-			_(component).MountDiagnostics(progress.Value);
+			_(component).WatchDebugger(progress.Value);
 		}
 		component.forceUpdate();
 	};
 
-	_['protected'].MountDiagnostics=function (value) {
-		if (null==value) {
-			return;
-		}
+	_['protected'].WatchDebugger=function (value) {
 		let $this=_(this);
-		if (null!==$this.m_diagnostics) {
+		if ((null==value)||(null!==$this.m_debugSubscription)) {
 			return;
 		}
-		$this.m_diagnostics=new Diagnostics();
-		($this.m_diagnostics).Mount(document.body);
+		$this.m_debugSubscription=(Debugger.Default).Subscribe((event) => {
+			if (true===event.detail[3]) {
+				$this.OpenDiagnostics();
+			}
+		});
+		if (true===(Debugger.Default).GetEntries().some((entry) => true===entry[3])) {
+			$this.OpenDiagnostics();
+		}
+	};
+
+	_['protected'].OpenDiagnostics=function () {
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			$this.m_diagnostics=new Diagnostics(Debugger.Default);
+			($this.m_diagnostics).Mount(document.body);
+		}
+		($this.m_diagnostics).Open();
+	};
+
+	_['protected'].ToggleDiagnostics=function () {
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			$this.OpenDiagnostics();
+			return;
+		}
+		($this.m_diagnostics).Toggle();
 	};
 
 	_['protected'].LoadTranslation=async function () {
@@ -234,6 +259,7 @@ var App=Function.extend(React.Component, function () {
 
 	_['public'].componentWillUnmount=function () {
 		(_(this).m_workspace)?.Dispose();
+		(_(this).m_debugSubscription)?.();
 		(_(this).m_diagnostics)?.Dispose();
 	};
 
@@ -241,6 +267,7 @@ var App=Function.extend(React.Component, function () {
 	_['protected'].m_imageService=null;
 	_['protected'].m_videoService=null;
 	_['protected'].m_diagnostics=null;
+	_['protected'].m_debugSubscription=null;
 	_['protected'].m_error=null;
 	_['protected'].m_loading=false;
 	_['protected'].m_progress=null;

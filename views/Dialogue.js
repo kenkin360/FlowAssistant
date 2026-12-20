@@ -10,6 +10,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		$this.m_lastNode=null;
 		$this.m_lastConsulting=null;
 		$this.m_lastLocale=null;
+		$this.m_diagnostics=null;
 	}
 
 	Dialogue.Name='Dialogue';
@@ -21,6 +22,8 @@ var Dialogue=Function.extend(ViewBase, function () {
 		let $this=_(this);
 		$this.m_unsubscribe?.();
 		$this.m_unsubscribe=null;
+		$this.m_diagnostics?.Dispose();
+		$this.m_diagnostics=null;
 		this.Conversation=conversation;
 		$this.m_lastMessages=null;
 		if (null!=$this.m_root) {
@@ -38,6 +41,26 @@ var Dialogue=Function.extend(ViewBase, function () {
 			(this.Workspace).ReleaseUrls();
 			this.Update(this.Workspace, (key) => (this.Workspace).Text(key), (this.Workspace).GetLocale());
 		});
+	};
+
+	'@@override'
+	_['public'].GetDebugger=function () {
+		return (this.Conversation)?.GetDebugger()??(this.Workspace).GetDebugger();
+	};
+
+	_['public'].ToggleDebug=function () {
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			$this.m_diagnostics=new Diagnostics(this.GetDebugger());
+			($this.m_diagnostics).Mount(document.body);
+		}
+		($this.m_diagnostics).Toggle();
+	};
+
+	'@@override'
+	_['public'].Dispose=function () {
+		(_(this).m_diagnostics)?.Dispose();
+		_(this).m_diagnostics=null;
 	};
 
 	Dialogue.Layout=String.raw`
@@ -258,4 +281,5 @@ var Dialogue=Function.extend(ViewBase, function () {
 	_['protected'].m_lastNode=null;
 	_['protected'].m_lastConsulting=null;
 	_['protected'].m_lastLocale=null;
+	_['protected'].m_diagnostics=null;
 });

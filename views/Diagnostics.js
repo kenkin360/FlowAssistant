@@ -1,17 +1,10 @@
 var Diagnostics=Function.extend(Object, function () {
 	var _=this(Diagnostics);
 	Diagnostics=_[Diagnostics];
-	let entries=[];
-	let errors=[];
 
-	function Diagnostics() {
+	function Diagnostics(target) {
 		_['base'].apply(this, arguments);
-	}
-
-	function AddRecord(value, description, uncaught=false, subject) {
-		let entry=[new Date(), value, description, uncaught, subject];
-		entries.push(entry);
-		(Diagnostics.Debugger).dispatchEvent(new CustomEvent('record', {detail:entry}));
+		_(this).m_debugger=target;
 	}
 
 	Diagnostics.ScrollEdgeTolerancePixels=24;
@@ -22,24 +15,6 @@ var Diagnostics=Function.extend(Object, function () {
 		(root.style).cssText='position:fixed;inset:0;pointer-events:none;z-index:200';
 		host.appendChild(root);
 		_(this).m_root=root;
-		let $this=_(this);
-		$this.m_listener=(event) => {
-			if (null!==$this.m_output) {
-				let output=$this.m_output;
-				let atBottom=Diagnostics.ScrollEdgeTolerancePixels>=output.scrollHeight-output.scrollTop-output.clientHeight;
-				output.append($this.CreateRow(event.detail));
-				if (true===atBottom) {
-					output.scrollTop=output.scrollHeight;
-				}
-			}
-			else if (true===event.detail[3]) {
-				this.Open();
-			}
-		};
-		(Diagnostics.Debugger).addEventListener('record', $this.m_listener);
-		if (true===entries.some((entry) => true===entry[3])) {
-			this.Open();
-		}
 	};
 
 	_['public'].Open=function () {
@@ -55,8 +30,18 @@ var Diagnostics=Function.extend(Object, function () {
 		$this.m_output=output;
 		modal.SetZIndex(200);
 		this.Center();
+		$this.m_unsubscribe=($this.m_debugger).Subscribe((event) => $this.OnRecord(event.detail));
 		$this.LoadOlder();
 		output.scrollTop=output.scrollHeight;
+	};
+
+	_['protected'].OnRecord=function (entry) {
+		let output=_(this).m_output;
+		let atBottom=Diagnostics.ScrollEdgeTolerancePixels>=output.scrollHeight-output.scrollTop-output.clientHeight;
+		output.append(_(this).CreateRow(entry));
+		if (true===atBottom) {
+			output.scrollTop=output.scrollHeight;
+		}
 	};
 
 	_['public'].Center=function () {
@@ -75,9 +60,12 @@ var Diagnostics=Function.extend(Object, function () {
 	};
 
 	_['public'].Close=function () {
-		(_(this).m_modal)?.Dispose();
-		_(this).m_modal=null;
-		_(this).m_output=null;
+		let $this=_(this);
+		$this.m_unsubscribe?.();
+		$this.m_unsubscribe=null;
+		($this.m_modal)?.Dispose();
+		$this.m_modal=null;
+		$this.m_output=null;
 	};
 
 	_['protected'].LoadOlder=function () {
@@ -85,6 +73,7 @@ var Diagnostics=Function.extend(Object, function () {
 		if (Diagnostics.ScrollEdgeTolerancePixels<output.scrollTop) {
 			return;
 		}
+		let entries=(_(this).m_debugger).GetEntries();
 		let end=entries.length-output.childElementCount;
 		let page=entries.slice(Math.max(0, end-20), end);
 		let height=output.scrollHeight;
@@ -119,7 +108,6 @@ var Diagnostics=Function.extend(Object, function () {
 
 	_['public'].Dispose=function () {
 		this.Close();
-		(Diagnostics.Debugger).removeEventListener('record', _(this).m_listener);
 		(_(this).m_root)?.remove();
 		_(this).m_root=null;
 	};
@@ -127,28 +115,6 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_root=null;
 	_['protected'].m_modal=null;
 	_['protected'].m_output=null;
-	_['protected'].m_listener=null;
-
-	Diagnostics.Read=function (index=0) {
-		return errors.at(-1-index)??null;
-	};
-
-	Diagnostics.Log=function (value, description) {
-		AddRecord(value, description);
-	};
-
-	Diagnostics.Record=function (error, description, uncaught=false, subject) {
-		errors.push(error);
-		AddRecord(error, description, uncaught, subject);
-	};
-
-	Diagnostics.Debugger=new EventTarget();
-	(Diagnostics.Debugger).Install=function (target=globalThis) {
-		for (let name of ['error', 'unhandledrejection']) {
-			target.addEventListener(name, (event) => {
-				Diagnostics.Record(event.error??event.reason??event.message, name, true);
-			});
-		}
-	};
-	(Diagnostics.Debugger).Install();
+	_['protected'].m_debugger=null;
+	_['protected'].m_unsubscribe=null;
 });

@@ -2,13 +2,14 @@ var Workspace=Function.extend(Object, function () {
 	var _=this(Workspace);
 	Workspace=_[Workspace];
 
-	function Workspace(diagnostics, createArtwork, createConversation) {
+	function Workspace(debuggerInstance, toggleDiagnostics, createArtwork, createConversation) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_root=null;
 		$this.m_views=[];
 		$this.m_urls=new Map();
-		$this.m_diagnostics=diagnostics;
+		$this.m_debugger=debuggerInstance;
+		$this.m_toggleDiagnostics=toggleDiagnostics;
 		$this.m_focused=null;
 		$this.m_target=null;
 		$this.m_nextZIndex=50;
@@ -58,12 +59,19 @@ var Workspace=Function.extend(Object, function () {
 			, () => this.ArrangeModals(view));
 		view.Modal=modal;
 		(_(this).m_views).push(view);
-		let host=modal.Mount((_(this).m_root).querySelector('[data-slot="overlay"]'));
-		view.Mount(host);
+		_(this).MountView(view, modal);
 		_(this).SetInitialTarget(view);
 		this.ArrangeModals(view);
 		this.Focus(view);
 		return view;
+	};
+
+	_['protected'].MountView=function (view, modal) {
+		let host=modal.Mount((_(this).m_root).querySelector('[data-slot="overlay"]'));
+		if (view instanceof Dialogue) {
+			modal.AddHeaderButton(this.Text('debug'), () => view.ToggleDebug());
+		}
+		view.Mount(host);
 	};
 
 	_['protected'].ResolveContent=function (name, content) {
@@ -264,6 +272,10 @@ var Workspace=Function.extend(Object, function () {
 		return focused instanceof Dialogue?focused:(_(this).m_views).find((view) => view instanceof Dialogue)??null;
 	};
 
+	_['public'].GetDebugger=function () {
+		return _(this).m_debugger;
+	};
+
 	_['public'].GetLocale=function () {
 		let locale=navigator.language??'en';
 		return /^en(?:-|$)/i.test(locale)?'en':locale;
@@ -298,7 +310,7 @@ var Workspace=Function.extend(Object, function () {
 			return;
 		}
 		if ((target.dataset).control==='debug-window') {
-			(_(this).m_diagnostics).Toggle();
+			(_(this).m_toggleDiagnostics)();
 		}
 		else if ((target.dataset).control==='open-view') {
 			this.OpenView((target.dataset).view);
@@ -388,7 +400,8 @@ var Workspace=Function.extend(Object, function () {
 	_['protected'].m_root=null;
 	_['protected'].m_views=null;
 	_['protected'].m_urls=null;
-	_['protected'].m_diagnostics=null;
+	_['protected'].m_debugger=null;
+	_['protected'].m_toggleDiagnostics=null;
 	_['protected'].m_focused=null;
 	_['protected'].m_target=null;
 	_['protected'].m_nextZIndex=50;

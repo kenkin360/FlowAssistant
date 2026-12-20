@@ -82,6 +82,14 @@ var Modal=Function.extend(Object, function () {
 		return root.querySelector('.ca-modal-body');
 	};
 
+	_['public'].AddHeaderButton=function (text, onClick) {
+		let button=document.createElement('button');
+		button.type='button';
+		button.textContent=text;
+		button.onclick=onClick;
+		((_(this).m_root).querySelector('[data-modal-header]>div')).prepend(button);
+	};
+
 	_['public'].SetBounds=function (left, top, width, height) {
 		let $this=_(this);
 		$this.m_left=Math.round(left);
