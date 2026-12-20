@@ -30,7 +30,7 @@ var Workspace=Function.extend(Object, function () {
 				this.HandleClick(event);
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'UI event failed:');
+				ThrowHelper.Report(error, 'uiEventFailed');
 			}
 		};
 		this.Localize();
@@ -275,8 +275,9 @@ var Workspace=Function.extend(Object, function () {
 
 	_['public'].Localize=function () {
 		let root=_(this).m_root;
+		let entries=(DisplayText.Default).GetEntries();
 		for (let node of root.querySelectorAll('[data-i18n]')) {
-			if (((Object.prototype).hasOwnProperty).call((DisplayText.Default).Entries, (node.dataset).i18n)) {
+			if (((Object.prototype).hasOwnProperty).call(entries, (node.dataset).i18n)) {
 				node.textContent=this.Text((node.dataset).i18n);
 			}
 		}
@@ -379,7 +380,7 @@ var Workspace=Function.extend(Object, function () {
 .ca-app .ca-overlay{position:absolute;inset:0;z-index:30;pointer-events:none}
 .ca-app .ca-modal-content{width:100%;height:100%;min-height:0;display:flex;flex-direction:column}
 </style>
-<header><div><strong>FlowAssistant</strong><small data-i18n="tagline">Describe an edit to use local tools, or generate an image</small></div><div class="ca-buttons"><button data-control="debug-window">Debug</button><div class="ca-buttons" data-role="navigation"></div></div></header>
+<header><div><strong>FlowAssistant</strong><small data-i18n="tagline">Describe an edit to use local tools, or generate an image</small></div><div class="ca-buttons"><button data-control="debug-window" data-i18n="debug"></button><div class="ca-buttons" data-role="navigation"></div></div></header>
 <div class="ca-overlay" data-slot="overlay"></div>
 `;
 	};
