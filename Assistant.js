@@ -82,13 +82,13 @@ var Assistant=Function.extend(Participant, function () {
 	};
 
 	_['protected'].GetResultText=function (value) {
-		let filterStack=(key, member) => ((key==='stack')||(key==='Stack'))?undefined:member;
-		return String===value?.constructor?value:JSON.stringify(value, filterStack)??String(value);
+		return String===value?.constructor?value:JSON.stringify(value)??String(value);
 	};
 
 	_['public'].GetInstruction=function () {
 		return `
 為了完成任務我會先以成功的經驗達成目標，對於系統已具備的功能我會先以 TypeLoader.GetNames 查看目前載入的類型，必要時以 TypeLoader.GetSourceAsync，Arguments 為類型名稱，閱讀原始碼並記得用法。
+方法失敗時，先呼叫 Diagnostics.Read，Arguments 為 0，檢查最後新增的紀錄；若不是這次的錯誤，再依序以 1、2 查較早的紀錄。
 若要達成非現成方法已提供的目的而需要編寫新模組時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
 並依 Function.extend.js 的用法，以及現有 extensions 為範本來編寫可達成目標的新模組並使用 TypeLoader.Install 安裝自行編寫的模組，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼"}。source 是 JSON 字串，其中的換行以 \\n 表示。
 安裝完成後以 MethodName: 類型名稱.Run 呼叫，並依實際結果答覆。公開靜態 Run(args)。
@@ -102,7 +102,7 @@ var Assistant=Function.extend(Participant, function () {
 
 	_['protected'].GetConversationRequest=async function (data) {
 		let prior=data.Messages.filter((entry) => entry!==data.Message);
-		let history=prior.map((entry) => {
+		let history=prior.slice(-8).map((entry) => {
 			let attachment=null!=entry.Attachment?`
 附件：${JSON.stringify(entry.Attachment)}
 `:'';
@@ -130,8 +130,10 @@ ${attachment}
 			, {systemInstruction:this.GetInstruction()});
 	};
 
-	_['protected'].GetNotificationRequest=function (data) {
+	_['protected'].GetNotificationRequest=async function (data) {
 		let recent=data.Messages.map((entry) => `${entry.Sender}: ${entry.Text}`).join('\n');
+		let options={systemInstruction:this.GetInstruction()};
+		Object.assign(options, await _(this).m_requestOptions(_(this).m_attachment(data.Value)));
 		return new Assistant.Request(`
 最近對話：
 ${recent}
@@ -139,7 +141,7 @@ ${recent}
 實際結果：${JSON.stringify(data.Value)}
 請依目前對話語言，根據實際結果回答。
 `
-			, {systemInstruction:this.GetInstruction()});
+			, options);
 	};
 
 	_['protected'].GetContinuation=function (request, completed) {
@@ -154,6 +156,7 @@ ${entry.MethodName} ${entry.Failed?'執行失敗':'的實際回傳'}：
 ${entry.Result}
 `).join('\n')}
 請依這些結果決定是否需要下一個方法，或根據結果回答。
+${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Diagnostics.Read，Arguments 為 0 檢查最後新增的紀錄，必要時再查較早的紀錄。':''}
 `
 			, request.Options);
 	};

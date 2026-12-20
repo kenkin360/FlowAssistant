@@ -95,7 +95,7 @@ var App=Function.extend(React.Component, function () {
 			, (name, args, source) => (_(this).m_workspace)?.Invoke(name, args, source)??null);
 		let assistant=new Assistant(
 			(name, args, previous) => conversation.Invoke(name, args, previous)
-			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment)
+			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment??(conversation.TargetArtwork)?.GetActiveMedia())
 			, (value) => _(this).GetImageService().GetAttachment(value));
 		conversation.AddParticipant(assistant);
 		conversation.Start(navigator.language).catch((error) => ThrowHelper.Report(error, 'conversationError'));
@@ -130,10 +130,9 @@ var App=Function.extend(React.Component, function () {
 		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
 		component.forceUpdate();
 		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
+		await (TypeLoader.Default).Install({name:'ExecuteScript', url:bundle.SourceUrl('extensions/ExecuteScript.js')});
 		await _(component).LoadTranslation();
 		await _(component).LoadSources(loaded);
-		let sources=['DrawRectangle', 'Upscale', 'ExecuteScript'].map(name => ({name:name, url:bundle.SourceUrl(`extensions/${name}.js`)}));
-		await bundle.PrepareSourcesAsync(sources);
 		$this.m_loading=false;
 		$this.m_workspace=new loaded.Workspace($this.m_diagnostics
 			, () => _(component).CreateArtwork(), () => _(component).CreateConversation());

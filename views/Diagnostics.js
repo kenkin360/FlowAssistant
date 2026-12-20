@@ -7,6 +7,8 @@ var Diagnostics=Function.extend(Object, function () {
 		_['base'].apply(this, arguments);
 	}
 
+	Diagnostics.ScrollEdgeTolerancePixels=24;
+
 	_['public'].Mount=function (host) {
 		let root=document.createElement('div');
 		root.className='ca-diagnostics-host';
@@ -16,7 +18,12 @@ var Diagnostics=Function.extend(Object, function () {
 		let $this=_(this);
 		$this.m_listener=(event) => {
 			if (null!==$this.m_output) {
-				($this.m_output).prepend($this.CreateRow(event.detail));
+				let output=$this.m_output;
+				let atBottom=Diagnostics.ScrollEdgeTolerancePixels>=output.scrollHeight-output.scrollTop-output.clientHeight;
+				output.append($this.CreateRow(event.detail));
+				if (true===atBottom) {
+					output.scrollTop=output.scrollHeight;
+				}
 			}
 			else if (true===event.detail[3]) {
 				this.Open();
@@ -42,6 +49,7 @@ var Diagnostics=Function.extend(Object, function () {
 		modal.SetZIndex(200);
 		this.Center();
 		$this.LoadOlder();
+		output.scrollTop=output.scrollHeight;
 	};
 
 	_['public'].Center=function () {
@@ -67,12 +75,19 @@ var Diagnostics=Function.extend(Object, function () {
 
 	_['protected'].LoadOlder=function () {
 		let output=_(this).m_output;
-		if (24<output.scrollHeight-output.scrollTop-output.clientHeight) {
+		if (Diagnostics.ScrollEdgeTolerancePixels<output.scrollTop) {
 			return;
 		}
 		let end=entries.length-output.childElementCount;
-		let page=entries.slice(Math.max(0, end-20), end).reverse();
-		output.append(...page.map((entry) => _(this).CreateRow(entry)));
+		let page=entries.slice(Math.max(0, end-20), end);
+		let height=output.scrollHeight;
+		output.prepend(...page.map((entry) => _(this).CreateRow(entry)));
+		output.scrollTop+=output.scrollHeight-height;
+		if (0<page.length) {
+			if (output.scrollHeight<=output.clientHeight) {
+				this.LoadOlder();
+			}
+		}
 	};
 
 	_['protected'].CreateRow=function ([time, error, description, , subject]) {
@@ -80,13 +95,16 @@ var Diagnostics=Function.extend(Object, function () {
 		(row.style).cssText='padding:8px;border-bottom:1px solid #263248';
 		row.innerHTML='<summary></summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></div>';
 		let [summary, body]=row.children;
-		let message=error?.message??error;
 		let title=DisplayText.GetText(navigator.language??'en', description??error?.name??'error');
 		summary.append(time.toLocaleTimeString(), ' ', title);
 		if (undefined!==subject) {
 			summary.append(' ', subject);
 		}
-		body.textContent=Object(message)===message?'':String(message??'');
+		row.ontoggle=() => {
+			if (true===row.open) {
+				body.textContent=Diagnostics.Format(error);
+			}
+		};
 		return row;
 	};
 
@@ -102,6 +120,29 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_output=null;
 	_['protected'].m_listener=null;
 
+	Diagnostics.Format=function (value) {
+		if (0<(value?.stack?.length??0)) {
+			return String(value.stack);
+		}
+		if (null!=value?.message) {
+			return String(value.message);
+		}
+		if (String===value?.constructor) {
+			return value;
+		}
+		try {
+			return JSON.stringify(value)??String(value);
+		}
+		catch (error) {
+			return String(value);
+		}
+	};
+
+	Diagnostics.Read=function (index=0) {
+		let entry=entries.at(-1-index);
+		return undefined===entry?null:Diagnostics.Format(entry[1]);
+	};
+
 	Diagnostics.Record=function (error, description, uncaught=false, subject) {
 		let entry=[new Date(), error, description, uncaught, subject];
 		entries.push(entry);
@@ -109,7 +150,23 @@ var Diagnostics=Function.extend(Object, function () {
 	};
 
 	Diagnostics.Debugger=new EventTarget();
+	Diagnostics.CaptureConsole=function (target) {
+		let logger=target.console;
+		for (let level of ['log', 'info', 'warn', 'error', 'debug']) {
+			let original=logger[level];
+			if (true===original.DiagnosticsInstalled) {
+				continue;
+			}
+			let wrapped=(...args) => {
+				Diagnostics.Record(args.map((value) => Diagnostics.Format(value)).join(' '), level);
+				return original.apply(logger, args);
+			};
+			wrapped.DiagnosticsInstalled=true;
+			logger[level]=wrapped;
+		}
+	};
 	(Diagnostics.Debugger).Install=function (target=globalThis) {
+		Diagnostics.CaptureConsole(target);
 		for (let name of ['error', 'unhandledrejection']) {
 			target.addEventListener(name, (event) => {
 				event.preventDefault();
