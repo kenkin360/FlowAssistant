@@ -102,7 +102,7 @@ var Diagnostics=Function.extend(Object, function () {
 		}
 		row.ontoggle=() => {
 			if (true===row.open) {
-				body.textContent=Diagnostics.Format(error);
+				body.textContent=String(error?.stack??error?.message??error??'');
 			}
 		};
 		return row;
@@ -120,27 +120,9 @@ var Diagnostics=Function.extend(Object, function () {
 	_['protected'].m_output=null;
 	_['protected'].m_listener=null;
 
-	Diagnostics.Format=function (value) {
-		if (0<(value?.stack?.length??0)) {
-			return String(value.stack);
-		}
-		if (null!=value?.message) {
-			return String(value.message);
-		}
-		if (String===value?.constructor) {
-			return value;
-		}
-		try {
-			return JSON.stringify(value)??String(value);
-		}
-		catch (error) {
-			return String(value);
-		}
-	};
-
 	Diagnostics.Read=function (index=0) {
 		let entry=entries.at(-1-index);
-		return undefined===entry?null:Diagnostics.Format(entry[1]);
+		return undefined===entry?null:entry[1];
 	};
 
 	Diagnostics.Record=function (error, description, uncaught=false, subject) {
@@ -150,26 +132,9 @@ var Diagnostics=Function.extend(Object, function () {
 	};
 
 	Diagnostics.Debugger=new EventTarget();
-	Diagnostics.CaptureConsole=function (target) {
-		let logger=target.console;
-		for (let level of ['log', 'info', 'warn', 'error', 'debug']) {
-			let original=logger[level];
-			if (true===original.DiagnosticsInstalled) {
-				continue;
-			}
-			let wrapped=(...args) => {
-				Diagnostics.Record(args.map((value) => Diagnostics.Format(value)).join(' '), level);
-				return original.apply(logger, args);
-			};
-			wrapped.DiagnosticsInstalled=true;
-			logger[level]=wrapped;
-		}
-	};
 	(Diagnostics.Debugger).Install=function (target=globalThis) {
-		Diagnostics.CaptureConsole(target);
 		for (let name of ['error', 'unhandledrejection']) {
 			target.addEventListener(name, (event) => {
-				event.preventDefault();
 				Diagnostics.Record(event.error??event.reason??event.message, name, true);
 			});
 		}

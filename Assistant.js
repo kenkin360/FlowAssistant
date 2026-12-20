@@ -69,7 +69,7 @@ var Assistant=Function.extend(Participant, function () {
 			}
 			try {
 				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
-				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult), Failed:false});
+				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult, response.MethodName==='Diagnostics.Read'), Failed:false});
 			}
 			catch (error) {
 				ThrowHelper.Report(error, 'methodFailed');
@@ -81,7 +81,10 @@ var Assistant=Function.extend(Participant, function () {
 		return null;
 	};
 
-	_['protected'].GetResultText=function (value) {
+	_['protected'].GetResultText=function (value, isError=false) {
+		if ((true===isError)||(value instanceof Error)||(null!=value?.stack)) {
+			return String(value?.stack??value?.message??value??'');
+		}
 		return String===value?.constructor?value:JSON.stringify(value)??String(value);
 	};
 
@@ -134,11 +137,12 @@ ${attachment}
 		let recent=data.Messages.map((entry) => `${entry.Sender}: ${entry.Text}`).join('\n');
 		let options={systemInstruction:this.GetInstruction()};
 		Object.assign(options, await _(this).m_requestOptions(_(this).m_attachment(data.Value)));
+		let result=((data.Value instanceof Error)||(null!=data.Value?.stack))?_(this).GetResultText(data.Value, true):JSON.stringify(data.Value);
 		return new Assistant.Request(`
 最近對話：
 ${recent}
 事件：${data.Event}
-實際結果：${JSON.stringify(data.Value)}
+實際結果：${result}
 請依目前對話語言，根據實際結果回答。
 `
 			, options);
