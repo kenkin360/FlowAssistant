@@ -30,6 +30,8 @@ var Assistant=Function.extend(Participant, function () {
 				return null;
 			}
 			let raw=(await Flow.generate.text(request, options))?.text;
+			console.log('Assistant response:', raw);
+			Diagnostics.Log(raw, 'agent');
 			if (true===signal?.aborted) {
 				return null;
 			}
@@ -83,7 +85,9 @@ var Assistant=Function.extend(Participant, function () {
 
 	_['protected'].GetResultText=function (value, isError=false) {
 		if ((true===isError)||(value instanceof Error)||(null!=value?.stack)) {
-			return String(value?.stack??value?.message??value??'');
+			let cause=null==value?.cause?'':`\nCause: ${value.cause}`;
+			let stack=null==value?.stack?'':`\nStack:\n${value.stack}`;
+			return `${String(value??'')}${cause}${stack}`;
 		}
 		return String===value?.constructor?value:JSON.stringify(value)??String(value);
 	};
