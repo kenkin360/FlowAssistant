@@ -10,7 +10,7 @@ var SourceHelper=Function.extend(Function, function () {
 		let prefix='data:text/javascript;base64,';
 		let source;
 		if (true===url.startsWith(prefix)) {
-			let bytes=Uint8Array.from(atob(url.slice(prefix.length)), (char) => char.charCodeAt(0));
+			let bytes=Uint8Array.from(atob(decodeURIComponent(url.slice(prefix.length))), (char) => char.charCodeAt(0));
 			source=new TextDecoder().decode(bytes);
 		}
 		else {
