@@ -28,14 +28,6 @@ var Resource=Function.extend(Object, function () {
 		return _(this).m_url;
 	};
 
-	_['public'].GetSource=function () {
-		return _(this).m_source;
-	};
-
-	_['public'].SetSource=function (source) {
-		_(this).m_source=source;
-	};
-
 	_['public'].IsLoaded=function () {
 		return undefined!==_(this).m_value;
 	};
@@ -44,7 +36,6 @@ var Resource=Function.extend(Object, function () {
 		let $this=_(this);
 		($this.m_element)?.remove();
 		$this.m_element=null;
-		$this.m_source=null;
 		$this.m_value=undefined;
 	};
 
@@ -80,7 +71,6 @@ var Resource=Function.extend(Object, function () {
 	_['protected'].m_name=null;
 	_['protected'].m_url=null;
 	_['protected'].m_value=undefined;
-	_['protected'].m_source=null;
 	_['protected'].m_element=null;
 
 	var Module=Function.extend(Resource, function () {
@@ -96,6 +86,19 @@ var Resource=Function.extend(Object, function () {
 			await resource.LoadAsync();
 			(Module.Default).Register(resource);
 			return resource;
+		};
+
+		_['public'].GetSource=function () {
+			return _(this).m_source;
+		};
+
+		_['public'].SetSource=function (source) {
+			_(this).m_source=source;
+		};
+
+		_['public'].Dispose=function () {
+			this.SetSource(null);
+			(Resource.prototype.Dispose).call(this);
 		};
 
 		_['public'].LoadAsync=async function () {
@@ -153,10 +156,6 @@ var Resource=Function.extend(Object, function () {
 			}
 		};
 
-		_['public'].List=function () {
-			return (_(this).m_instances).map((entry) => entry.GetName());
-		};
-
 		_['public'].ReadAsync=async function (name) {
 			let resource=name instanceof Module?name:this.GetInstance(name);
 			if (undefined===resource) {
@@ -174,6 +173,7 @@ var Resource=Function.extend(Object, function () {
 			return source.text();
 		};
 
+		_['protected'].m_source=null;
 		_['private'].m_instances=null;
 		Module.Default=new Module('Resource', import.meta.url, Resource);
 		_(Module.Default).m_instances=[Module.Default];
@@ -215,6 +215,19 @@ var Resource=Function.extend(Object, function () {
 			return resource;
 		};
 
+		_['public'].GetSource=function () {
+			return _(this).m_source;
+		};
+
+		_['public'].SetSource=function (source) {
+			_(this).m_source=source;
+		};
+
+		_['public'].Dispose=function () {
+			this.SetSource(null);
+			(Resource.prototype.Dispose).call(this);
+		};
+
 		_['public'].LoadAsync=async function () {
 			let url=this.GetUrl();
 			let response=await fetch(url);
@@ -225,6 +238,8 @@ var Resource=Function.extend(Object, function () {
 			this.SetSource(source);
 			this.SetValue(await source.arrayBuffer());
 		};
+
+		_['protected'].m_source=null;
 	});
 
 	Resource.Module=Module;
