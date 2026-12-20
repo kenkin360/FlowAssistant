@@ -25,7 +25,7 @@ var Artwork=Function.extend(Object, function () {
 				listener();
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'artworkUpdateFailed');
+				(ThrowHelper.Log).call(Debugger.Default, error);
 			}
 		}
 	};
@@ -50,7 +50,7 @@ var Artwork=Function.extend(Object, function () {
 
 	_['public'].Add=function (value) {
 		if (true===_(this).m_disposed) {
-			ThrowHelper.Throw('Artwork was closed.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Artwork was closed.');
 		}
 		let media=this.ToMedia(value);
 		if (media instanceof Media) {

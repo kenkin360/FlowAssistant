@@ -2,12 +2,13 @@ var Assistant=Function.extend(Participant, function () {
 	var _=this(Assistant);
 	Assistant=_[Assistant];
 
-	function Assistant(execute, requestOptions, attachment) {
+	function Assistant(execute, requestOptions, attachment, target) {
 		_['base'].call(this, 'assistant');
 		let $this=_(this);
 		$this.m_execute=execute;
 		$this.m_requestOptions=requestOptions;
 		$this.m_attachment=attachment;
+		$this.m_debugger=target;
 	}
 
 	_['public'].Process=function (message, messages, turn, reply) {
@@ -23,7 +24,7 @@ var Assistant=Function.extend(Participant, function () {
 		return this.Consult({Kind:'notification', Messages:messages, Event:event, Value:value}, turn, reply, complete);
 	};
 
-	Assistant.RequestResponse=async function (prompt, options, signal) {
+	Assistant.RequestResponse=async function (prompt, options, signal, target) {
 		let request=prompt;
 		for (let attempt=0; attempt<3; attempt++) {
 			if (true===signal?.aborted) {
@@ -31,7 +32,7 @@ var Assistant=Function.extend(Participant, function () {
 			}
 			let raw=(await Flow.generate.text(request, options))?.text;
 			console.log('Assistant response:', raw);
-			Diagnostics.Log(raw, 'agent');
+			target.RecordResponse(raw);
 			if (true===signal?.aborted) {
 				return null;
 			}
@@ -39,14 +40,14 @@ var Assistant=Function.extend(Participant, function () {
 				return JSON.parse(raw);
 			}
 			catch (error) {
-				ThrowHelper.Report(error);
+				(ThrowHelper.Log).call(target, error);
 			}
 			request=`${prompt}
 上一個回應無法由 JSON.parse 解析：
 請重新回答，只回傳 JSON 物件，不要以文字或 Markdown 包裹。
 `;
 		}
-		ThrowHelper.Throw('Assistant returned no valid JSON after three attempts.');
+		(ThrowHelper.Throw).call(target, 'Assistant returned no valid JSON after three attempts.');
 	};
 
 	_['public'].Consult=async function (data, turn, reply, complete) {
@@ -55,7 +56,7 @@ var Assistant=Function.extend(Participant, function () {
 		let lastResult=null;
 		for (; true!==turn?.signal.aborted; ) {
 			let request=await $this.GetRequest(data, completed);
-			let response=await Assistant.RequestResponse(request.Prompt, request.Options, turn?.signal);
+			let response=await Assistant.RequestResponse(request.Prompt, request.Options, turn?.signal, $this.m_debugger);
 			if (true===turn?.signal.aborted) {
 				return null;
 			}
@@ -71,10 +72,10 @@ var Assistant=Function.extend(Participant, function () {
 			}
 			try {
 				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
-				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult, response.MethodName==='Diagnostics.Read'), Failed:false});
+				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult, response.MethodName==='Debugger.Read'), Failed:false});
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'methodFailed');
+				(ThrowHelper.Log).call($this.m_debugger, error);
 				lastResult=null;
 				completed.push({MethodName:response.MethodName, Failed:true
 					, Result:error?.message??(String===error?.constructor?error:'')});
@@ -95,7 +96,7 @@ var Assistant=Function.extend(Participant, function () {
 	_['public'].GetInstruction=function () {
 		return `
 為了完成任務我會先以成功的經驗達成目標，對於系統已具備的功能我會先以 TypeLoader.GetNames 查看目前載入的類型，必要時以 TypeLoader.GetSourceAsync，Arguments 為類型名稱，閱讀原始碼並記得用法。
-方法失敗時，先呼叫 Diagnostics.Read，Arguments 為 0，檢查最後新增的紀錄；若不是這次的錯誤，再依序以 1、2 查較早的紀錄。
+方法失敗時，先呼叫 Debugger.Read，Arguments 為 0，檢查最後新增的紀錄；若不是這次的錯誤，再依序以 1、2 查較早的紀錄。
 若要達成非現成方法已提供的目的而需要編寫新模組時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
 並依 Function.extend.js 的用法，以及現有 extensions 為範本來編寫可達成目標的新模組並使用 TypeLoader.Install 安裝自行編寫的模組，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼"}。source 是 JSON 字串，其中的換行以 \\n 表示。
 安裝完成後以 MethodName: 類型名稱.Run 呼叫，並依實際結果答覆。公開靜態 Run(args)。
@@ -164,7 +165,7 @@ ${entry.MethodName} ${entry.Failed?'執行失敗':'的實際回傳'}：
 ${entry.Result}
 `).join('\n')}
 請依這些結果決定是否需要下一個方法，或根據結果回答。
-${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Diagnostics.Read，Arguments 為 0 檢查最後新增的紀錄，必要時再查較早的紀錄。':''}
+${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Debugger.Read，Arguments 為 0 檢查最後新增的紀錄，必要時再查較早的紀錄。':''}
 `
 			, request.Options);
 	};
@@ -181,6 +182,7 @@ ${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Diagnostics
 	_['protected'].m_execute=null;
 	_['protected'].m_requestOptions=null;
 	_['protected'].m_attachment=null;
+	_['protected'].m_debugger=null;
 
 	var Request=Function.extend(Object, function () {
 		var _=this(Request);

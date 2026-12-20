@@ -81,7 +81,7 @@ ${JSON.stringify((DisplayText.Default).GetEntries())}
 				return instance;
 			}
 			catch (error) {
-				ThrowHelper.Report(error);
+				(ThrowHelper.Log).call(Debugger.Default, error);
 				return DisplayText.Default;
 			}
 		})();

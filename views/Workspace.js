@@ -2,18 +2,17 @@ var Workspace=Function.extend(Object, function () {
 	var _=this(Workspace);
 	Workspace=_[Workspace];
 
-	function Workspace(diagnostics, createArtwork, createConversation) {
+	function Workspace(diagnostics) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_root=null;
 		$this.m_views=[];
 		$this.m_urls=new Map();
 		$this.m_diagnostics=diagnostics;
+		$this.m_debugSubscription=null;
 		$this.m_focused=null;
 		$this.m_target=null;
 		$this.m_nextZIndex=50;
-		$this.m_createArtwork=createArtwork;
-		$this.m_createConversation=createConversation;
 	}
 
 	Workspace.Views=['Editor', 'Dialogue'];
@@ -30,10 +29,11 @@ var Workspace=Function.extend(Object, function () {
 				this.HandleClick(event);
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'uiEventFailed');
+				(ThrowHelper.Log).call(Debugger.Default, error);
 			}
 		};
 		this.Localize();
+		_(this).WatchDebugger();
 		this.OpenView('Editor');
 		this.OpenView('Dialogue');
 		this.ArrangeModals();
@@ -70,7 +70,47 @@ var Workspace=Function.extend(Object, function () {
 		if (undefined!==content) {
 			return content;
 		}
-		return name==='Editor'?_(this).m_createArtwork():_(this).m_createConversation();
+		return name==='Editor'?_(this).CreateArtwork():_(this).CreateConversation();
+	};
+
+	_['protected'].GetImageService=function () {
+		return new ImageService(async (image) => {
+			let source=new Image();
+			source.src=`data:${image.mimeType};base64,${image.base64}`;
+			await source.decode();
+			if ((0===source.naturalWidth)||(0===source.naturalHeight)) {
+				(ThrowHelper.Throw).call(Debugger.Default, 'Unable to read image dimensions.');
+			}
+			return new Dimensions(source.naturalWidth, source.naturalHeight);
+		});
+	};
+
+	_['protected'].GetVideoService=function () {
+		return new VideoService();
+	};
+
+	_['protected'].CreateArtwork=function () {
+		return new Artwork(() => _(this).GetImageService(), () => _(this).GetVideoService()
+			, (event, image) => {
+				let conversation=this.GetDialogue()?.Conversation;
+				conversation?.ReportResult(conversation.GetParticipant(), event, image);
+			});
+	};
+
+	_['protected'].CreateConversation=function () {
+		let target=new Debugger();
+		let conversation=new Conversation(target, () => _(this).GetImageService()
+			, () => _(this).GetVideoService()
+			, () => _(this).CreateArtwork()
+			, (name, args, source) => this.Invoke(name, args, source));
+		let assistant=new Assistant(
+			(name, args, previous) => conversation.Invoke(name, args, previous)
+			, (attachment) => _(this).GetImageService().GetRequestOptions(attachment??(conversation.TargetArtwork)?.GetActiveMedia())
+			, (value) => _(this).GetImageService().GetAttachment(value)
+			, target);
+		conversation.AddParticipant(assistant);
+		conversation.Start(navigator.language).catch((error) => (ThrowHelper.Log).call(target, error));
+		return conversation;
 	};
 
 	_['public'].CloseView=function (view, retain=false) {
@@ -152,7 +192,7 @@ var Workspace=Function.extend(Object, function () {
 		if (null!=id) {
 			editor=($this.m_views).find((view) => (view instanceof Editor)?view.Id===id:false);
 			if (undefined===editor) {
-				ThrowHelper.Throw('Target Editor is not open: '+id);
+				(ThrowHelper.Throw).call(Debugger.Default, 'Target Editor is not open: '+id);
 			}
 		}
 		return editor??($this.m_views).find((view) => view instanceof Editor)??null;
@@ -161,7 +201,7 @@ var Workspace=Function.extend(Object, function () {
 	_['public'].SelectTarget=function (id, dialogue) {
 		let editor=this.GetEditor(id);
 		if (null===editor) {
-			ThrowHelper.Throw('No Editor is open.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'No Editor is open.');
 		}
 		_(this).EnsureArtwork(editor);
 		if (dialogue instanceof Conversation) {
@@ -188,7 +228,7 @@ var Workspace=Function.extend(Object, function () {
 		if (name==='Workspace.ShowArtwork') {
 			return _(this).ShowArtwork(this, args);
 		}
-		ThrowHelper.Throw('Unknown UI action: '+name);
+		(ThrowHelper.Throw).call(Debugger.Default, 'Unknown UI action: '+name);
 	};
 
 	_['protected'].ShowArtwork=function (workspace, artwork) {
@@ -206,7 +246,7 @@ var Workspace=Function.extend(Object, function () {
 		if (null!==editor.Artwork) {
 			return editor.Artwork;
 		}
-		editor.Attach(_(this).m_createArtwork());
+		editor.Attach(_(this).CreateArtwork());
 		if (_(this).m_target===editor) {
 			_(this).AssignEmptyTargets(editor.Artwork);
 		}
@@ -264,6 +304,33 @@ var Workspace=Function.extend(Object, function () {
 		return focused instanceof Dialogue?focused:(_(this).m_views).find((view) => view instanceof Dialogue)??null;
 	};
 
+	_['public'].OpenDiagnostics=function () {
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			$this.m_diagnostics=new Diagnostics(Debugger.Default);
+			($this.m_diagnostics).Mount(document.body);
+		}
+		($this.m_diagnostics).Open();
+	};
+
+	_['public'].ToggleDiagnostics=function () {
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			this.OpenDiagnostics();
+			return;
+		}
+		($this.m_diagnostics).Toggle();
+	};
+
+	_['protected'].WatchDebugger=function () {
+		let $this=_(this);
+		$this.m_debugSubscription=(Debugger.Default).Subscribe((event) => {
+			if (event.detail[2]==='uncaught') {
+				this.OpenDiagnostics();
+			}
+		});
+	};
+
 	_['public'].GetLocale=function () {
 		let locale=navigator.language??'en';
 		return /^en(?:-|$)/i.test(locale)?'en':locale;
@@ -298,7 +365,7 @@ var Workspace=Function.extend(Object, function () {
 			return;
 		}
 		if ((target.dataset).control==='debug-window') {
-			(_(this).m_diagnostics).Toggle();
+			this.ToggleDiagnostics();
 		}
 		else if ((target.dataset).control==='open-view') {
 			this.OpenView((target.dataset).view);
@@ -350,6 +417,8 @@ var Workspace=Function.extend(Object, function () {
 
 	_['public'].Dispose=function () {
 		let $this=_(this);
+		$this.m_debugSubscription?.();
+		($this.m_diagnostics)?.Dispose();
 		for (let view of [...$this.m_views]) {
 			this.CloseView(view);
 		}
@@ -392,6 +461,5 @@ var Workspace=Function.extend(Object, function () {
 	_['protected'].m_focused=null;
 	_['protected'].m_target=null;
 	_['protected'].m_nextZIndex=50;
-	_['protected'].m_createArtwork=null;
-	_['protected'].m_createConversation=null;
+	_['protected'].m_debugSubscription=null;
 });

@@ -16,7 +16,7 @@ var SourceHelper=Function.extend(Function, function () {
 		else {
 			let response=await fetch(url);
 			if (false===response.ok) {
-				ThrowHelper.Throw(`Unable to read compiled source: HTTP ${response.status}`);
+				(ThrowHelper.Throw).call(Debugger.Default, `Unable to read compiled source: HTTP ${response.status}`);
 			}
 			source=await response.text();
 		}

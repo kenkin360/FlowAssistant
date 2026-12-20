@@ -42,7 +42,7 @@ var Bundle=Function.extend(Function, function () {
 		if (typeof ThrowHelper==='undefined') {
 			throw error;
 		}
-		ThrowHelper.Throw(error);
+		(ThrowHelper.Throw).call(Debugger.Default, error);
 	};
 
 	Bundle.PrepareSourcesAsync=function (sources) {
@@ -55,7 +55,7 @@ var Bundle=Function.extend(Function, function () {
 				((Resource.Module).Default).AddSource(name, await response.blob());
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'sourcePreparationFailed', name);
+				(ThrowHelper.Log).call(Debugger.Default, error);
 			}
 		}));
 	};
@@ -85,6 +85,7 @@ var Bundle=Function.extend(Function, function () {
 		, ['SourceHelper', Bundle.SourceUrl('SourceHelper.js')]
 		, ['ThrowHelper', Bundle.SourceUrl('ThrowHelper.js')]
 		, ['Diagnostics', Bundle.SourceUrl('views/Diagnostics.js')]
+		, ['Debugger', Bundle.SourceUrl('Debugger.js')]
 		, ['DisplayText', Bundle.SourceUrl('DisplayText.js')]
 	];
 });
