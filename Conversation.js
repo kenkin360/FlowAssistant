@@ -2,7 +2,7 @@ var Conversation=Function.extend(Object, function () {
 	var _=this(Conversation);
 	Conversation=_[Conversation];
 
-	function Conversation(getImageService, getVideoService, createArtwork, invokeUi) {
+	function Conversation(debuggerInstance, getImageService, getVideoService, createArtwork, invokeUi) {
 		_['base'].apply(this, arguments);
 		let $this=_(this);
 		$this.m_getImageService=getImageService;
@@ -10,6 +10,7 @@ var Conversation=Function.extend(Object, function () {
 		$this.m_createArtwork=createArtwork;
 		$this.m_invokeUi=invokeUi;
 		$this.m_disposed=false;
+		$this.m_debugger=debuggerInstance;
 		$this.m_messages=[];
 		$this.m_participants=new Set();
 		$this.m_listeners=new Set();
@@ -24,6 +25,10 @@ var Conversation=Function.extend(Object, function () {
 
 	_['public'].GetParticipant=function () {
 		return (_(this).m_participants).values().next().value;
+	};
+
+	_['public'].GetDebugger=function () {
+		return _(this).m_debugger;
 	};
 
 	_['public'].GetMessages=function () {
@@ -89,11 +94,14 @@ var Conversation=Function.extend(Object, function () {
 		if (type==='Conversation') {
 			target=conversation;
 		}
+		if (type==='Debugger') {
+			target=conversation.GetDebugger();
+		}
 		if (type==='TypeLoader') {
 			target=TypeLoader.Default;
 		}
 		if (false===(target?.[method] instanceof Function)) {
-			ThrowHelper.Throw('Method not found: '+name);
+			(ThrowHelper.Throw).call((conversation.GetDebugger()), 'Method not found: '+name);
 		}
 		return await target[method](args, input);
 	};
@@ -135,7 +143,7 @@ var Conversation=Function.extend(Object, function () {
 			listener();
 		}
 		catch (error) {
-			ThrowHelper.Report(error, 'subscriberFailed');
+			(ThrowHelper.Log).call((this.GetDebugger()), error);
 		}
 		return () => ($this.m_listeners).delete(listener);
 	};
@@ -146,7 +154,7 @@ var Conversation=Function.extend(Object, function () {
 				listener();
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'subscriberFailed');
+				(ThrowHelper.Log).call((this.GetDebugger()), error);
 			}
 		}
 	};
@@ -244,7 +252,7 @@ var Conversation=Function.extend(Object, function () {
 
 	_['protected'].ReportTurnError=function (error, turn) {
 		if (false===(turn.signal).aborted) {
-			ThrowHelper.Report(error, 'conversationError');
+			(ThrowHelper.Log).call((this.GetDebugger()), error);
 		}
 	};
 
@@ -282,7 +290,7 @@ var Conversation=Function.extend(Object, function () {
 				, (response, result) => _(this).PublishInitialResponse(participant, response, result, previous));
 		}
 		catch (error) {
-			ThrowHelper.Report(error, 'conversationError');
+			(ThrowHelper.Log).call((this.GetDebugger()), error);
 		}
 	};
 
@@ -303,7 +311,7 @@ var Conversation=Function.extend(Object, function () {
 		}
 		let previous=($this.m_waiting).get(participant)??Promise.resolve();
 		let work=previous.then(() => $this.m_ready).then(() => $this.ProcessNotification(participant, event, value))
-			.catch((error) => ThrowHelper.Report(error, 'conversationError')).finally(() => {
+			.catch((error) => (ThrowHelper.Log).call((this.GetDebugger()), error)).finally(() => {
 				if (($this.m_waiting).get(participant)===work) {
 					($this.m_waiting).delete(participant);
 				}
@@ -325,6 +333,7 @@ var Conversation=Function.extend(Object, function () {
 	_['protected'].m_createArtwork=null;
 	_['protected'].m_invokeUi=null;
 	_['protected'].m_disposed=false;
+	_['protected'].m_debugger=null;
 	_['protected'].m_messages=null;
 	_['protected'].m_participants=null;
 	_['protected'].m_listeners=null;

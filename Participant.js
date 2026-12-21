@@ -8,7 +8,7 @@ var Participant=Function.extend(Object, function () {
 	}
 
 	_['public'].Process=function (message, messages, turn, reply) {
-		ThrowHelper.Throw('Participant.Process must be implemented.');
+		(ThrowHelper.Throw).call(Debugger.Default, 'Participant.Process must be implemented.');
 	};
 
 	_['public'].Start=function () {

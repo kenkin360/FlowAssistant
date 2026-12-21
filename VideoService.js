@@ -17,7 +17,7 @@ var VideoService=Function.extend(Object, function () {
 		}
 		let upload=await Flow.upload({base64: image.base64, mimeType: image.mimeType, name: image.title??'Video reference image'});
 		if (0===(upload?.mediaId?.length??0)) {
-			ThrowHelper.Throw('Flow did not return an image mediaId.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return an image mediaId.');
 		}
 		return upload.mediaId;
 	};
@@ -26,12 +26,12 @@ var VideoService=Function.extend(Object, function () {
 		let {prompt, firstFrameImage, referenceImages, sourceVideoMediaId, aspectRatio, durationSeconds, resolution}=options;
 		if ((true===options.useCurrentImageAsFirstFrame)||(true===options.useCurrentImageAsReference)) {
 			if (false===(currentImage instanceof Media.Image)) {
-				ThrowHelper.Throw('No current image is available.');
+				(ThrowHelper.Throw).call(Debugger.Default, 'No current image is available.');
 			}
 		}
 		if (true===options.useCurrentImageAsFirstFrame) {
 			if (0<(options.firstFrameImageMediaId?.length??0)) {
-				ThrowHelper.Throw('Choose one first-frame image.');
+				(ThrowHelper.Throw).call(Debugger.Default, 'Choose one first-frame image.');
 			}
 		}
 		if (true===options.useCurrentImageAsFirstFrame) {
@@ -48,12 +48,12 @@ var VideoService=Function.extend(Object, function () {
 		}
 		if (null!=firstFrameImage) {
 			if (0<referenceImages?.length) {
-				ThrowHelper.Throw('A first frame and reference images cannot be used together.');
+				(ThrowHelper.Throw).call(Debugger.Default, 'A first frame and reference images cannot be used together.');
 			}
 		}
 		if (null!=firstFrameImage) {
 			if (0<(sourceVideoMediaId?.length??0)) {
-				ThrowHelper.Throw('A first frame and source video cannot be used together.');
+				(ThrowHelper.Throw).call(Debugger.Default, 'A first frame and source video cannot be used together.');
 			}
 		}
 
@@ -70,11 +70,11 @@ var VideoService=Function.extend(Object, function () {
 			, ...(null!=sourceVideoMediaId?{sourceVideoMediaId}:{})
 		});
 		if (0===(result?.mediaId?.length??0)) {
-			ThrowHelper.Throw('Flow did not return a saved video mediaId.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return a saved video mediaId.');
 		}
 		let content=result.base64!==undefined?result:await Flow.media.getBase64({mediaId: result.mediaId});
 		if (0===(content?.base64?.length??0)) {
-			ThrowHelper.Throw('Flow did not return the generated video content.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return the generated video content.');
 		}
 		let artifact=new Media.Video({
 			id: `video_${Date.now()}_${Math.random().toString(36).slice(2)}`

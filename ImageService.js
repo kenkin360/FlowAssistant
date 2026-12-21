@@ -111,15 +111,15 @@ var ImageService=Function.extend(Object, function () {
 			}
 		}
 		if (0===(media?.mediaId?.length??0)) {
-			ThrowHelper.Throw('The image has neither content nor a mediaId.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'The image has neither content nor a mediaId.');
 		}
 		let content=await Flow.media.getBase64({mediaId: media.mediaId});
 		if (0===(content?.base64?.length??0)) {
-			ThrowHelper.Throw('Flow did not return the selected image content.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return the selected image content.');
 		}
 		let mimeType=content.mimeType??media.mimeType;
 		if (0===(mimeType?.length??0)) {
-			ThrowHelper.Throw('Flow did not return the selected image MIME type.');
+			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return the selected image MIME type.');
 		}
 		return {...media, ...content, mimeType};
 	};

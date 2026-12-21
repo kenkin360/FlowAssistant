@@ -10,6 +10,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		$this.m_lastNode=null;
 		$this.m_lastConsulting=null;
 		$this.m_lastLocale=null;
+		$this.m_diagnostics=null;
 	}
 
 	Dialogue.Name='Dialogue';
@@ -21,6 +22,8 @@ var Dialogue=Function.extend(ViewBase, function () {
 		let $this=_(this);
 		$this.m_unsubscribe?.();
 		$this.m_unsubscribe=null;
+		$this.m_diagnostics?.Dispose();
+		$this.m_diagnostics=null;
 		this.Conversation=conversation;
 		$this.m_lastMessages=null;
 		if (null!=$this.m_root) {
@@ -40,9 +43,32 @@ var Dialogue=Function.extend(ViewBase, function () {
 		});
 	};
 
+	_['public'].GetDebugger=function () {
+		return (this.Conversation).GetDebugger();
+	};
+
+	_['public'].ToggleDebug=function () {
+		if (null===this.Conversation) {
+			return;
+		}
+		let $this=_(this);
+		if (null===$this.m_diagnostics) {
+			$this.m_diagnostics=new Diagnostics(this.GetDebugger());
+			($this.m_diagnostics).Mount(document.body);
+		}
+		($this.m_diagnostics).Toggle();
+	};
+
+	'@@override'
+	_['public'].Dispose=function () {
+		(_(this).m_diagnostics)?.Dispose();
+		_(this).m_diagnostics=null;
+	};
+
 	Dialogue.Layout=String.raw`
 <style>
 .ca-app .ca-right{width:100%;height:100%;min-width:0;display:flex;flex-direction:column;min-height:0}
+.ca-app .ca-dialogue-tools{flex:none;display:flex;justify-content:flex-end;padding:6px 12px;border-bottom:1px solid #263248}
 .ca-app .ca-messages{flex:1;min-height:0;overflow:auto;padding:14px}
 .ca-app .ca-list{display:flex;flex-direction:column;gap:13px}
 .ca-app .ca-message{max-width:88%;border:1px solid #263653;background:#121d33;padding:11px 13px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
@@ -64,7 +90,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 .ca-app .ca-message-copy{flex:none;padding:1px 5px;font-size:10px;line-height:1.4;background:transparent;border:0;color:#b9c8e6}
 .ca-app .ca-external .ca-message-copy{color:#fff}
 </style>
-<section class="ca-right"><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
+<section class="ca-right"><div class="ca-dialogue-tools"><button type="button" data-control="debug" data-i18n="debug"></button></div><div class="ca-messages" data-role="messages"><div class="ca-list" data-role="message-list"></div></div><div class="ca-composer"><div class="ca-input-row"><textarea data-role="input" data-i18n-placeholder="input" placeholder="Discuss an idea, draw a rectangle, inspect code, or create a local tool…"></textarea><button class="ca-primary" data-control="send">Send</button><button data-control="stop" hidden>Stop</button></div></div></section>
 `;
 
 	'@@override'
@@ -94,9 +120,12 @@ var Dialogue=Function.extend(ViewBase, function () {
 		if ((target.dataset).control==='copy-message') {
 			let message=((this.Conversation)?.GetMessages()??[]).find((entry) => entry.Id===(target.dataset).messageId);
 			if (null!=message) {
-				return this.CopyText(message.Text);
+				return this.CopyText(message.Text).catch((error) => (ThrowHelper.Log).call((this.GetDebugger()), error));
 			}
 			return;
+		}
+		if ((target.dataset).control==='debug') {
+			return this.ToggleDebug();
 		}
 		if ((target.dataset).control==='send') {
 			return this.Submit();
@@ -113,7 +142,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 				return;
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'clipboardUnavailable');
+				(ThrowHelper.Log).call((this.GetDebugger()), error);
 			}
 		}
 		let input=document.createElement('textarea');
@@ -124,7 +153,7 @@ var Dialogue=Function.extend(ViewBase, function () {
 		try {
 			input.select();
 			if (false===document.execCommand('copy')) {
-				ThrowHelper.Throw('Unable to copy message.');
+				(ThrowHelper.Throw).call((this.GetDebugger()), 'Unable to copy message.');
 			}
 		}
 		finally {
@@ -258,4 +287,5 @@ var Dialogue=Function.extend(ViewBase, function () {
 	_['protected'].m_lastNode=null;
 	_['protected'].m_lastConsulting=null;
 	_['protected'].m_lastLocale=null;
+	_['protected'].m_diagnostics=null;
 });

@@ -1,25 +1,20 @@
 var ThrowHelper=Function.extend(Function, function () {
 	var _=this(ThrowHelper);
 	ThrowHelper=_[ThrowHelper];
-	let reported=new WeakSet();
 
 	function ThrowHelper() {
 		_['base'].apply(this, arguments);
 	}
-
-	ThrowHelper.Throw=function (message) {
-		let error=message instanceof Error?message:new Error(message);
-		ThrowHelper.Report(error);
-		throw error;
+	
+	// Example: (ThrowHelper.Log).call(debugger, x);
+	ThrowHelper.Log=function (x) {
+		this.Log(x instanceof Error?x:new Error(x));
 	};
 
-	ThrowHelper.Report=function (error, description, subject) {
-		if (error instanceof Error) {
-			if (true===reported.has(error)) {
-				return;
-			}
-			reported.add(error);
-		}
-		Diagnostics.Record(error, description, false, subject);
+	// Example: (ThrowHelper.Throw).call(debugger, x);
+	ThrowHelper.Throw=function (x) {
+		x=x instanceof Error?x:new Error(x);
+		this.Log(x);
+		throw x;
 	};
 });

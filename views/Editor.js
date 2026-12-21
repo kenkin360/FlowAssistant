@@ -178,7 +178,7 @@ var Editor=Function.extend(ViewBase, function () {
 				(editor.Artwork).SelectVersion(media.Id);
 			}
 			catch (error) {
-				ThrowHelper.Report(error, 'mediaSelectionFailed');
+				(ThrowHelper.Log).call(Debugger.Default, error);
 			}
 		};
 		let thumbnail=_(this).CreateThumbnailPreview(media, workspace);
