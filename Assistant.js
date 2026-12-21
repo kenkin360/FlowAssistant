@@ -11,77 +11,96 @@ var Assistant=Function.extend(Participant, function () {
 		$this.m_debugger=target;
 	}
 
-	_['public'].Process=function (message, messages, turn, reply) {
-		return this.Consult({Kind:'conversation', Message:message, Messages:messages}, turn, reply
-			, (response, result) => reply(response, _(this).m_attachment(result)));
+	_['public'].Process=async function (message, messages, turn, reply) {
+		let request=await _(this).GetConversationRequest({Message:message, Messages:messages});
+		request.Reply=reply;
+		request.Complete=(response, result) => reply(response, _(this).m_attachment(result));
+		return _(this).Retry(request, turn?.signal);
 	};
 
 	_['public'].Start=function (language, turn, reply, complete) {
-		return this.Consult({Kind:'startup', Language:language}, turn, reply, complete);
+		let request=_(this).GetStartupRequest({Language:language});
+		request.Reply=reply;
+		request.Complete=complete;
+		return _(this).Retry(request, turn?.signal);
 	};
 
-	_['public'].Notify=function (event, value, messages, turn, reply, complete) {
-		return this.Consult({Kind:'notification', Messages:messages, Event:event, Value:value}, turn, reply, complete);
+	_['public'].Notify=async function (event, value, messages, turn, reply, complete) {
+		let request=await _(this).GetNotificationRequest({Messages:messages, Event:event, Value:value});
+		request.Reply=reply;
+		request.Complete=complete;
+		return _(this).Retry(request, turn?.signal);
 	};
 
-	Assistant.RequestResponse=async function (prompt, options, signal, target) {
-		let request=prompt;
-		for (let attempt=0; attempt<3; attempt++) {
-			if (true===signal?.aborted) {
-				return null;
-			}
-			let raw=(await Flow.generate.text(request, options))?.text;
-			console.log('Assistant response:', raw);
-			target.RecordResponse(raw);
-			if (true===signal?.aborted) {
-				return null;
-			}
-			try {
-				return JSON.parse(raw);
-			}
-			catch (error) {
-				(ThrowHelper.Log).call(target, error);
-			}
-			request=`${prompt}
-上一個回應無法由 JSON.parse 解析：
-請重新回答，只回傳 JSON 物件，不要以文字或 Markdown 包裹。
-`;
+	_['protected'].Retry=async function (request, signal, left=3, attempted=null) {
+		if (true===signal?.aborted) {
+			return null;
 		}
-		(ThrowHelper.Throw).call(target, 'Assistant returned no valid JSON after three attempts.');
+		if (16<request.Continuations) {
+			request.Complete?.(new Assistant.Response({Reply:'Assistant continuation limit reached.'}), request.LastResult);
+			return;
+		}
+		if (1>left) {
+			return _(this).Finish(request, signal, attempted);
+		}
+		let current=_(this).GetContinuation(request, attempted);
+		let raw=(await Flow.generate.text(current.Prompt, current.Options))?.text;
+		(_(this).m_debugger).RecordResponse(raw);
+		if (true===signal?.aborted) {
+			return null;
+		}
+		let response;
+		try {
+			response=JSON.parse(String.IsNullOrEmpty(raw)?'{}':raw);
+		}
+		catch (error) {
+			(ThrowHelper.Log).call(_(this).m_debugger, error);
+			return await _(this).Retry(request, signal, left-1, error);
+		}
+		return _(this).Invoke(request, response, signal, left);
 	};
 
-	_['public'].Consult=async function (data, turn, reply, complete) {
-		let $this=_(this);
-		let completed=[];
-		let lastResult=null;
-		for (; true!==turn?.signal.aborted; ) {
-			let request=await $this.GetRequest(data, completed);
-			let response=await Assistant.RequestResponse(request.Prompt, request.Options, turn?.signal, $this.m_debugger);
-			if (true===turn?.signal.aborted) {
-				return null;
-			}
-			if (0===(response?.MethodName?.length??0)) {
-				complete?.(response, lastResult);
-				return;
-			}
-			if (0<(response?.Reply?.length??0)) {
-				reply(response);
-			}
-			if (true===turn?.signal.aborted) {
-				return null;
-			}
-			try {
-				lastResult=await $this.m_execute(response.MethodName, response.Arguments, lastResult);
-				completed.push({MethodName:response.MethodName, Result:$this.GetResultText(lastResult, response.MethodName==='Debugger.Read'), Failed:false});
-			}
-			catch (error) {
-				(ThrowHelper.Log).call($this.m_debugger, error);
-				lastResult=null;
-				completed.push({MethodName:response.MethodName, Failed:true
-					, Result:error?.message??(String===error?.constructor?error:'')});
-			}
+	_['protected'].Invoke=async function (request, response, signal, left) {
+		if (String.IsNullOrEmpty(response?.MethodName)) {
+			request.Complete?.(response, request.LastResult);
+			return;
 		}
-		return null;
+		if (false===String.IsNullOrEmpty(response?.Reply)) {
+			request.Reply?.(response);
+		}
+		if (true===signal?.aborted) {
+			return null;
+		}
+		try {
+			request.LastResult=await _(this).m_execute(response.MethodName, response.Arguments, request.LastResult);
+			(request.Completed).push({MethodName:response.MethodName, Result:_(this).GetResultText(request.LastResult, response.MethodName==='Debugger.Read'), Failed:false});
+		}
+		catch (error) {
+			(ThrowHelper.Log).call(_(this).m_debugger, error);
+			request.LastResult=null;
+			(request.Completed).push({MethodName:response.MethodName, Failed:true
+				, Result:error?.message??(String===error?.constructor?error:'')});
+		}
+		let attempted=(request.Completed).at(-1);
+		if (false===attempted.Failed) {
+			request.Continuations++;
+		}
+		return await _(this).Retry(request, signal, true===attempted.Failed?left-1:3, true===attempted.Failed?attempted:null);
+	};
+
+	_['protected'].Finish=async function (request, signal, attempted) {
+		let prompt=`${request.Prompt}
+已完成的方法與實際結果：
+${JSON.stringify(request.Completed)}
+最近失敗：
+${_(this).GetResultText(attempted)}`;
+		let options={...request.Options, systemInstruction:'請說明實際結果與失敗，不再呼叫方法。'};
+		let raw=(await Flow.generate.text(prompt, options))?.text;
+		(_(this).m_debugger).RecordResponse(raw);
+		if (true===signal?.aborted) {
+			return null;
+		}
+		request.Complete?.(new Assistant.Response({Reply:raw??''}), request.LastResult);
 	};
 
 	_['protected'].GetResultText=function (value, isError=false) {
@@ -95,16 +114,11 @@ var Assistant=Function.extend(Participant, function () {
 
 	_['public'].GetInstruction=function () {
 		return `
-為了完成任務我會先以成功的經驗達成目標，對於系統已具備的功能我會先以 TypeLoader.GetNames 查看目前載入的類型，必要時以 TypeLoader.GetSourceAsync，Arguments 為類型名稱，閱讀原始碼並記得用法。
-方法失敗時，先呼叫 Debugger.Read，Arguments 為 0，檢查最後新增的紀錄；若不是這次的錯誤，再依序以 1、2 查較早的紀錄。
-若要達成非現成方法已提供的目的而需要編寫新模組時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw
-並依 Function.extend.js 的用法，以及現有 extensions 為範本來編寫可達成目標的新模組並使用 TypeLoader.Install 安裝自行編寫的模組，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼"}。source 是 JSON 字串，其中的換行以 \\n 表示。
-安裝完成後以 MethodName: 類型名稱.Run 呼叫，並依實際結果答覆。公開靜態 Run(args)。
-需要還原上一個模組安裝版本時，我會使用 TypeLoader.Revert。
-若非因明確要求生成則我會依照以上原則優先以非生成方式處理各種媒體編輯，如果效果不理想或是確實有素材生成需要我也知道生成的方式有:
-生成影像時使用 MethodName: ImageService.Generate，Arguments 為 {prompt,aspectRatio}；可選 useCurrentImage: true，以目前選取的影像作參考。
-生成影片時使用 MethodName: VideoService.Generate，Arguments 為 {prompt,aspectRatio,durationSeconds,resolution}。
-現在，我將以 ${JSON.stringify(new Assistant.Response({Reply:'回覆內容'}))} 格式回應出能直接被 JSON.parse() 正確解析的字串來進行答覆或是執行方法。
+為了完成任務，我先依已記得且成功的用法使用現有方法；不確定時才以 TypeLoader.GetNames 確認已載入類型，必要時以 TypeLoader.GetSourceAsync（Arguments 為類型名稱）閱讀與任務相關的原始碼。MethodName 填入實際存在的「類型名稱.方法名稱」，Arguments 依該方法提供；載入類型的公開靜態方法可按需取用第二參數 input，其中影像可由 input?.image??input?.artifact 取得，只有 mediaId 而沒有內容時再取得 base64。我根據每次呼叫的實際結果決定是否接續；方法失敗時先依當回合取得的錯誤修正，缺少細節才以 Debugger.Read（Arguments 自 0 起）查閱紀錄。
+
+需要一次性程式時，我可直接呼叫已載入的 ExecuteScript.Run；現有方法不足且需要可重用的新類型時，我已記得或者需要重新閱讀 https://esm.sh/gh/kenkin360/Function.extend/README.md?raw，並依 Function.extend.js 及現有 extensions 編寫公開靜態方法，再以 TypeLoader.Install 安裝，Arguments 為 {"name":"類型名稱","source":"完整 JavaScript 原碼"}；source 作為 JSON 字串時須跳脫換行。安裝後以該方法的實際名稱呼叫，需要還原上一版本時使用 TypeLoader.Revert。若未明確要求生成，我優先以非生成方式處理媒體；效果不理想或確實需要生成素材時，影像使用 ImageService.Generate（{prompt,aspectRatio,useCurrentImage}），影片使用 VideoService.Generate（{prompt,aspectRatio,durationSeconds,resolution}）。
+
+現在，我將以 ${JSON.stringify(new Assistant.Response({Reply:'回覆內容'}))} 的結構輸出單一可由 JSON.parse 直接解析的字串。需要先說明再執行方法時，Reply 與 MethodName 可以同時提供；不附加 Markdown 或其他文字。
 `;
 	};
 
@@ -133,7 +147,7 @@ ${attachment}
 
 	_['protected'].GetStartupRequest=function (data) {
 		return new Assistant.Request(`
-請以 ${data.Language??'en'} 問候使用者並詢問需求。
+請以 ${data.Language??'en'} 簡短回報已就緒。
 `
 			, {systemInstruction:this.GetInstruction()});
 	};
@@ -153,11 +167,11 @@ ${recent}
 			, options);
 	};
 
-	_['protected'].GetContinuation=function (request, completed) {
-		if (0===completed.length) {
-			return request;
-		}
-		return new Assistant.Request(`
+	_['protected'].GetContinuation=function (request, attempted) {
+		let completed=request.Completed;
+		let current=request;
+		if (0<completed.length) {
+			current=new Assistant.Request(`
 ${request.Prompt}
 已完成的方法與實際結果：
 ${completed.map((entry) => `
@@ -165,18 +179,17 @@ ${entry.MethodName} ${entry.Failed?'執行失敗':'的實際回傳'}：
 ${entry.Result}
 `).join('\n')}
 請依這些結果決定是否需要下一個方法，或根據結果回答。
-${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Debugger.Read，Arguments 為 0 檢查最後新增的紀錄，必要時再查較早的紀錄。':''}
+${true===completed.at(-1)?.Failed?'上一個方法失敗，請根據上方錯誤訊息修正；缺少細節時再以 Debugger.Read，Arguments 自 0 起查閱紀錄。':''}
 `
-			, request.Options);
-	};
-
-	_['protected'].GetRequest=async function (data, completed) {
-		let requests=Object.assign(Object.create(null), {
-			conversation:() => _(this).GetConversationRequest(data)
-			, startup:() => _(this).GetStartupRequest(data)
-			, notification:() => _(this).GetNotificationRequest(data)
-		});
-		return _(this).GetContinuation(await requests[data.Kind](), completed);
+				, request.Options);
+		}
+		if (attempted instanceof Error) {
+			current=new Assistant.Request(`${current.Prompt}
+上一個回應無法由 JSON.parse 解析：
+請重新回答，只回傳 JSON 物件，不要以文字或 Markdown 包裹。
+`, current.Options);
+		}
+		return current;
 	};
 
 	_['protected'].m_execute=null;
@@ -192,10 +205,20 @@ ${true===completed.at(-1)?.Failed?'上一個方法失敗，請先以 Debugger.Re
 			_['base'].apply(this, arguments);
 			this.Prompt=prompt??'';
 			this.Options=options??null;
+			this.Completed=[];
+			this.LastResult=null;
+			this.Continuations=0;
+			this.Reply=null;
+			this.Complete=null;
 		}
 
 		_['public'].Prompt='';
 		_['public'].Options=null;
+		_['public'].Completed=null;
+		_['public'].LastResult=null;
+		_['public'].Continuations=0;
+		_['public'].Reply=null;
+		_['public'].Complete=null;
 	});
 
 	var Response=Function.extend(Object, function () {

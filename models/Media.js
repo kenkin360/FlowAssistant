@@ -11,7 +11,7 @@ var Media=Function.extend(Object, function () {
 		if (null!=value.data) {
 			this.Data=value.data;
 		}
-		else if (0<(value.base64?.length??0)) {
+		else if (false===String.IsNullOrEmpty(value.base64)) {
 			let binary=atob(value.base64);
 			let bytes=new Uint8Array(binary.length);
 			for (let i=0; i<binary.length; i++) {
