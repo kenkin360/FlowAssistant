@@ -58,6 +58,7 @@ var Debugger=Function.extend(Object, function () {
 		for (let name of ['error', 'unhandledrejection']) {
 			target.addEventListener(name, (event) => {
 				this.RecordUncaught(event.error??event.reason??event.message);
+				event.preventDefault();
 			});
 		}
 	};

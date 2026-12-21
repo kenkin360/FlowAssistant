@@ -220,7 +220,7 @@ var Conversation=Function.extend(Object, function () {
 		}
 		let message=value??'';
 		let recipient=participant??this.GetParticipant();
-		if ((''===message)||(null==recipient)) {
+		if ((String.IsNullOrEmpty(message))||(null==recipient)) {
 			return Promise.resolve();
 		}
 		let turn=new AbortController();

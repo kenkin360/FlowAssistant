@@ -16,7 +16,7 @@ var VideoService=Function.extend(Object, function () {
 			return image.mediaId;
 		}
 		let upload=await Flow.upload({base64: image.base64, mimeType: image.mimeType, name: image.title??'Video reference image'});
-		if (0===(upload?.mediaId?.length??0)) {
+		if (String.IsNullOrEmpty(upload?.mediaId)) {
 			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return an image mediaId.');
 		}
 		return upload.mediaId;
@@ -30,14 +30,14 @@ var VideoService=Function.extend(Object, function () {
 			}
 		}
 		if (true===options.useCurrentImageAsFirstFrame) {
-			if (0<(options.firstFrameImageMediaId?.length??0)) {
+			if (false===String.IsNullOrEmpty(options.firstFrameImageMediaId)) {
 				(ThrowHelper.Throw).call(Debugger.Default, 'Choose one first-frame image.');
 			}
 		}
 		if (true===options.useCurrentImageAsFirstFrame) {
 			firstFrameImage=currentImage;
 		}
-		else if (0<(options.firstFrameImageMediaId?.length??0)) {
+		else if (false===String.IsNullOrEmpty(options.firstFrameImageMediaId)) {
 			firstFrameImage={mediaId:options.firstFrameImageMediaId};
 		}
 		if (true===options.useCurrentImageAsReference) {
@@ -52,7 +52,7 @@ var VideoService=Function.extend(Object, function () {
 			}
 		}
 		if (null!=firstFrameImage) {
-			if (0<(sourceVideoMediaId?.length??0)) {
+			if (false===String.IsNullOrEmpty(sourceVideoMediaId)) {
 				(ThrowHelper.Throw).call(Debugger.Default, 'A first frame and source video cannot be used together.');
 			}
 		}
@@ -69,11 +69,11 @@ var VideoService=Function.extend(Object, function () {
 			, ...(undefined!==referenceImageMediaIds?{referenceImageMediaIds}:{})
 			, ...(null!=sourceVideoMediaId?{sourceVideoMediaId}:{})
 		});
-		if (0===(result?.mediaId?.length??0)) {
+		if (String.IsNullOrEmpty(result?.mediaId)) {
 			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return a saved video mediaId.');
 		}
 		let content=result.base64!==undefined?result:await Flow.media.getBase64({mediaId: result.mediaId});
-		if (0===(content?.base64?.length??0)) {
+		if (String.IsNullOrEmpty(content?.base64)) {
 			(ThrowHelper.Throw).call(Debugger.Default, 'Flow did not return the generated video content.');
 		}
 		let artifact=new Media.Video({

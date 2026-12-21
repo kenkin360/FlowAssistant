@@ -4,6 +4,10 @@ import React from 'react';
 import { Flow } from 'flow-sdk';
 import { Resource } from './Resource.js';
 
+String.IsNullOrEmpty=function (value) {
+	return (null==value)||(''===value);
+};
+
 var App=Function.extend(React.Component, function () {
 	var _=this(App);
 	App=_[App];
@@ -190,7 +194,7 @@ var App=Function.extend(React.Component, function () {
 			content=React.createElement('div', {style: {position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', background: '#090e19', color: '#e5e7eb', fontFamily: 'system-ui, sans-serif'}}
 				, React.createElement('div', {style: {width: 360, maxWidth: '85vw'}}
 					, React.createElement('h2', null, 'FlowAssistant')
-					, React.createElement('div', {style: {fontSize: 12, marginBottom: 8}}, null!=$this.m_error?String(($this.m_error).message??$this.m_error):''===progress.File?text('loading'):progress.File)
+					, React.createElement('div', {style: {fontSize: 12, marginBottom: 8}}, null!=$this.m_error?String(($this.m_error).message??$this.m_error):String.IsNullOrEmpty(progress.File)?text('loading'):progress.File)
 					, React.createElement('div', {role: 'progressbar', 'aria-valuenow': progress.Completed, 'aria-valuemin': 0, 'aria-valuemax': progress.Total, style: {height: 5, background: '#263248', borderRadius: 5}}
 						, React.createElement('div', {style: {height: '100%', width: percent+'%', background: '#6959ff', borderRadius: 5}}))
 					, React.createElement('div', {style: {fontSize: 11, marginTop: 6, textAlign: 'right'}}, `${progress.Completed} / ${progress.Total}`)
