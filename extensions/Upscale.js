@@ -18,11 +18,11 @@ var Upscale=Function.extend(Object, function () {
 
 	_['public'].InitializeAsync=async function () {
 		let $this=_(this);
-		let weightsUrl='https://esm.sh/gh/sb2702/websr@v0.1.0/weights/realesrgan/x4v3.bin?raw';
+		let weightsUrl='https://esm.sh/gh/sb2702/websr/weights/realesrgan/x4v3.bin?raw';
 		try {
 			let [websrResource, webglModule, weightsResource]=await Promise.all([
 				$this.LoadWebSRAsync()
-				, import('https://esm.sh/@websr/webgl@0.1.0?standalone')
+				, import('https://esm.sh/@websr/webgl?standalone')
 				, (Resource.Binary).CreateAsync('realesrgan/x4v3', weightsUrl)
 			]);
 			$this.m_websrResource=websrResource;

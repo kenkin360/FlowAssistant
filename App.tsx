@@ -84,10 +84,8 @@ var App=Function.extend(React.Component, function () {
 		component.forceUpdate();
 		let module=await (TypeLoader.Default).Install({name:'Bundle', url:'https://esm.sh/gh/kenkin360/FlowAssistant/Bundle.js?raw'});
 		let bundle=module.GetValue();
-		$this.m_progress={File:'Bundle.js', Completed:2, Total:(bundle.Config).length+2};
-		component.forceUpdate();
 		let loaded=await bundle.LoadAsync((progress) => _(component).UpdateProgress(component, progress));
-		await (TypeLoader.Default).Install({name:'ExecuteScript', url:bundle.SourceUrl('extensions/ExecuteScript.js')});
+		await (TypeLoader.Default).Install({name:'ExecuteScript', url:bundle.SourceUrl((bundle.Extensions)[0])});
 		await _(component).LoadTranslation();
 		await _(component).LoadSources(loaded);
 		$this.m_loading=false;
