@@ -97,7 +97,8 @@ var Diagnostics=Function.extend(Object, function () {
 			if (true===row.open) {
 				let cause=null==error?.cause?'':`\nCause: ${error.cause}`;
 				let stack=null==error?.stack?'':`\nStack:\n${error.stack}`;
-				body.textContent=`${String(error??'')}${cause}${stack}`;
+				let content=String(error??'');
+				body.textContent=`${0===content.trim().length?JSON.stringify(error)??'undefined':content}${cause}${stack}`;
 			}
 		};
 		return row;
