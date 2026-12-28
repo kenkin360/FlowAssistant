@@ -98,5 +98,6 @@ var Bundle=Function.extend(Function, function () {
 		, 'extensions/DrawRectangle.js'
 		, 'extensions/TestFlow.js'
 		, 'extensions/Upscale.js'
+		, 'extensions/ZipArchive.js'
 	];
 });
