@@ -36,10 +36,6 @@ var Assistant=Function.extend(Participant, function () {
 		if (true===signal?.aborted) {
 			return null;
 		}
-		if (16<request.Continuations) {
-			request.Complete?.(new Assistant.Response({Reply:'Assistant continuation limit reached.'}), request.LastResult);
-			return;
-		}
 		if (1>left) {
 			return _(this).Finish(request, signal, attempted);
 		}
@@ -51,7 +47,7 @@ var Assistant=Function.extend(Participant, function () {
 		}
 		let response;
 		try {
-			response=JSON.parse(String.IsNullOrEmpty(raw)?'{}':raw);
+			response=JSON.parse(/^\s*$/.test(raw??'')?'{}':raw);
 		}
 		catch (error) {
 			(ThrowHelper.Log).call(_(this).m_debugger, error);
@@ -82,9 +78,6 @@ var Assistant=Function.extend(Participant, function () {
 				, Result:error?.message??(String===error?.constructor?error:'')});
 		}
 		let attempted=(request.Completed).at(-1);
-		if (false===attempted.Failed) {
-			request.Continuations++;
-		}
 		return await _(this).Retry(request, signal, true===attempted.Failed?left-1:3, true===attempted.Failed?attempted:null);
 	};
 
@@ -207,7 +200,6 @@ ${true===completed.at(-1)?.Failed?'上一個方法失敗，請根據上方錯誤
 			this.Options=options??null;
 			this.Completed=[];
 			this.LastResult=null;
-			this.Continuations=0;
 			this.Reply=null;
 			this.Complete=null;
 		}
@@ -216,7 +208,6 @@ ${true===completed.at(-1)?.Failed?'上一個方法失敗，請根據上方錯誤
 		_['public'].Options=null;
 		_['public'].Completed=null;
 		_['public'].LastResult=null;
-		_['public'].Continuations=0;
 		_['public'].Reply=null;
 		_['public'].Complete=null;
 	});
